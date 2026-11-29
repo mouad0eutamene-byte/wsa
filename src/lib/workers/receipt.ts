@@ -2,6 +2,7 @@ import { formatDA, formatDate } from "@/lib/format";
 import { getCompany } from "@/lib/platform/company";
 import { formatSalaryPeriodLabel } from "./labels";
 import type {
+  SalaryAdjustment,
   SalaryPeriod,
   TaskWorkerBalance,
   Worker,
@@ -9,7 +10,12 @@ import type {
   WorkerPayment,
   WorkerProjectAssignment,
 } from "./types";
-import { ASSIGNMENT_STATUS_LABELS, SALARY_STATUS_LABELS, WORKER_TYPE_LABELS } from "./labels";
+import {
+  ADJUSTMENT_KIND_LABELS,
+  ASSIGNMENT_STATUS_LABELS,
+  SALARY_STATUS_LABELS,
+  WORKER_TYPE_LABELS,
+} from "./labels";
 
 export type ReceiptKind = "period" | "advance" | "payment";
 
@@ -24,8 +30,12 @@ export interface PayrollReceiptData {
   note?: string;
   baseSalary?: number;
   netSalary?: number;
+  totalBonuses?: number;
+  totalDeductions?: number;
   totalAdvances?: number;
   totalPayments?: number;
+  /** Line items so the worker can see why net differs from base (e.g. absences). */
+  adjustments?: SalaryAdjustment[];
 }
 
 export interface WorkerStatementData {
@@ -33,6 +43,7 @@ export interface WorkerStatementData {
   periods: SalaryPeriod[];
   advances: WorkerAdvance[];
   payments: WorkerPayment[];
+  adjustments: SalaryAdjustment[];
   assignments: WorkerProjectAssignment[];
   balance: {
     totalAdvances: number;
@@ -54,7 +65,30 @@ function brandHeaderHtml(): string {
     </header>`;
 }
 
+function closePrintFrame(): void {
+  document.getElementById("asa-print-frame")?.remove();
+}
+
 function openPrintWindow(title: string, bodyHtml: string, wide = false): void {
+  // Same-origin iframe preview (not window.open). The old popup used
+  // windowFeatures "noopener,noreferrer", which makes open() return null by
+  // browser spec — so document.write never ran and print stayed blank.
+  closePrintFrame();
+
+  const frame = document.createElement("iframe");
+  frame.id = "asa-print-frame";
+  frame.setAttribute("title", title);
+  frame.style.cssText =
+    "position:fixed;inset:0;width:100%;height:100%;border:0;z-index:99999;background:#fff";
+  document.body.appendChild(frame);
+
+  const doc = frame.contentDocument;
+  if (!doc) {
+    frame.remove();
+    alert("تعذّر فتح نافذة الطباعة");
+    return;
+  }
+
   const html = `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -141,7 +175,14 @@ function openPrintWindow(title: string, bodyHtml: string, wide = false): void {
       border-top: 1px solid #333;
       padding-top: 6px;
     }
-    .actions { text-align: center; margin: 16px 0; }
+    .actions {
+      text-align: center;
+      margin: 16px 0;
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
     @media print {
       .actions { display: none !important; }
       body { padding: 0; }
@@ -154,24 +195,29 @@ function openPrintWindow(title: string, bodyHtml: string, wide = false): void {
 </head>
 <body>
   <div class="actions">
-    <button onclick="window.print()">طباعة</button>
+    <button type="button" onclick="window.print()">طباعة</button>
+    <button type="button" id="asa-print-close">إغلاق</button>
   </div>
   ${bodyHtml}
-  <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 200); };</script>
+  <script>
+    function closePrint() {
+      try { window.parent.document.getElementById("asa-print-frame")?.remove(); } catch (e) {}
+    }
+    document.getElementById("asa-print-close")?.addEventListener("click", closePrint);
+    window.addEventListener("afterprint", closePrint);
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") closePrint();
+    });
+    window.onload = function () {
+      setTimeout(function () { window.print(); }, 200);
+    };
+  </script>
 </body>
 </html>`;
 
-  const win = window.open(
-    "",
-    "_blank",
-    `noopener,noreferrer,width=${wide ? 820 : 480},height=720`,
-  );
-  if (!win) {
-    alert("تعذّر فتح نافذة الطباعة — اسمح بالنوافذ المنبثقة");
-    return;
-  }
-  win.document.write(html);
-  win.document.close();
+  doc.open();
+  doc.write(html);
+  doc.close();
 }
 
 export function openPayrollReceipt(data: PayrollReceiptData): void {
@@ -187,6 +233,20 @@ export function openPayrollReceipt(data: PayrollReceiptData): void {
         ? "وصل دفعة"
         : "وصل راتب الشهر";
 
+  const adjustmentRows = (data.adjustments ?? [])
+    .slice()
+    .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt))
+    .map((a) => {
+      const sign = a.kind === "bonus" ? "+" : "−";
+      return `<tr>
+        <td>${formatDate(a.date)}</td>
+        <td>${escapeHtml(ADJUSTMENT_KIND_LABELS[a.kind])}${a.attendanceId ? " (غياب)" : ""}</td>
+        <td>${escapeHtml(a.note || "—")}</td>
+        <td><strong>${sign}${formatDA(a.amount)}</strong></td>
+      </tr>`;
+    })
+    .join("");
+
   const body = `
   <article class="receipt">
     ${brandHeaderHtml()}
@@ -197,6 +257,16 @@ export function openPayrollReceipt(data: PayrollReceiptData): void {
     ${
       data.baseSalary != null
         ? `<div class="row"><span>الراتب الأساسي</span><strong>${formatDA(data.baseSalary)}</strong></div>`
+        : ""
+    }
+    ${
+      data.totalBonuses != null && data.totalBonuses > 0
+        ? `<div class="row"><span>المكافآت</span><strong>+${formatDA(data.totalBonuses)}</strong></div>`
+        : ""
+    }
+    ${
+      data.totalDeductions != null && data.totalDeductions > 0
+        ? `<div class="row"><span>الخصومات (غياب وغيره)</span><strong>−${formatDA(data.totalDeductions)}</strong></div>`
         : ""
     }
     ${
@@ -219,6 +289,22 @@ export function openPayrollReceipt(data: PayrollReceiptData): void {
         ? `<div class="row"><span>ملاحظة</span><strong>${escapeHtml(data.note)}</strong></div>`
         : ""
     }
+    ${
+      adjustmentRows
+        ? `<h2>تفاصيل الخصومات والمكافآت</h2>
+           <table>
+             <thead>
+               <tr>
+                 <th>التاريخ</th>
+                 <th>النوع</th>
+                 <th>السبب</th>
+                 <th>المبلغ</th>
+               </tr>
+             </thead>
+             <tbody>${adjustmentRows}</tbody>
+           </table>`
+        : ""
+    }
     <div class="row total"><span>المبلغ</span><strong>${formatDA(data.amount)}</strong></div>
     <div class="row"><span>المتبقي</span><strong>${formatDA(data.remainingBalance)}</strong></div>
     <div class="sign">
@@ -227,11 +313,20 @@ export function openPayrollReceipt(data: PayrollReceiptData): void {
     </div>
   </article>`;
 
-  openPrintWindow(`${kindLabel} — ${data.workerName}`, body);
+  openPrintWindow(`${kindLabel} — ${data.workerName}`, body, Boolean(adjustmentRows));
 }
 
 export function openWorkerStatement(data: WorkerStatementData): void {
-  const { worker, periods, advances, payments, assignments, balance, taskBalance } = data;
+  const {
+    worker,
+    periods,
+    advances,
+    payments,
+    adjustments,
+    assignments,
+    balance,
+    taskBalance,
+  } = data;
   const typeLabel = WORKER_TYPE_LABELS[worker.workerType];
 
   const periodRows = periods
@@ -239,6 +334,7 @@ export function openWorkerStatement(data: WorkerStatementData): void {
       (p) => `<tr>
         <td>${escapeHtml(formatSalaryPeriodLabel(p.month, p.year))}</td>
         <td>${formatDA(p.monthlySalarySnapshot)}</td>
+        <td>${formatDA(p.totalDeductions)}</td>
         <td>${formatDA(p.netSalary)}</td>
         <td>${formatDA(p.totalAdvances)}</td>
         <td>${formatDA(p.totalPayments)}</td>
@@ -268,6 +364,21 @@ export function openWorkerStatement(data: WorkerStatementData): void {
         <td>${escapeHtml(p.note || "—")}</td>
       </tr>`,
     )
+    .join("");
+
+  const adjustmentRows = adjustments
+    .slice()
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(0, 80)
+    .map((a) => {
+      const sign = a.kind === "bonus" ? "+" : "−";
+      return `<tr>
+        <td>${formatDate(a.date)}</td>
+        <td>${escapeHtml(ADJUSTMENT_KIND_LABELS[a.kind])}${a.attendanceId ? " (غياب)" : ""}</td>
+        <td>${escapeHtml(a.note || "—")}</td>
+        <td><strong>${sign}${formatDA(a.amount)}</strong></td>
+      </tr>`;
+    })
     .join("");
 
   const assignmentRows = assignments
@@ -321,6 +432,7 @@ export function openWorkerStatement(data: WorkerStatementData): void {
                <tr>
                  <th>الفترة</th>
                  <th>الأساسي</th>
+                 <th>خصومات</th>
                  <th>الصافي</th>
                  <th>سلف</th>
                  <th>مدفوع</th>
@@ -329,6 +441,23 @@ export function openWorkerStatement(data: WorkerStatementData): void {
                </tr>
              </thead>
              <tbody>${periodRows}</tbody>
+           </table>`
+        : ""
+    }
+
+    ${
+      adjustments.length
+        ? `<h2>تفاصيل الخصومات والمكافآت (${adjustments.length})</h2>
+           <table>
+             <thead>
+               <tr>
+                 <th>التاريخ</th>
+                 <th>النوع</th>
+                 <th>السبب</th>
+                 <th>المبلغ</th>
+               </tr>
+             </thead>
+             <tbody>${adjustmentRows}</tbody>
            </table>`
         : ""
     }

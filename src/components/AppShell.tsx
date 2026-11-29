@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { Download, LogOut, Phone } from "lucide-react";
 import { exportOrdersToExcel } from "@/lib/export-excel";
 import { useApp } from "@/context/AppContext";
 import { useCompany } from "@/context/CompanyContext";
@@ -50,31 +51,32 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       <aside className={`sidebar ${menuOpen ? "is-open" : ""}`}>
-        <div className="brand brand--stacked">
-          <BrandLogo size="lg" />
-          <div>
-            <p className="brand__tag">{company.tagline}</p>
-            {company.address ? (
-              <p className="brand__tag" style={{ marginTop: "0.25rem", opacity: 0.85 }}>
-                {company.address}
-              </p>
-            ) : null}
+        <div className="sidebar__top">
+          <div className="brand brand--stacked">
+            <BrandLogo size="md" />
+            <div style={{ position: "relative", zIndex: 1 }}>
+              <p className="brand__acronym">{company.acronym}</p>
+              <p className="brand__name">{company.name}</p>
+            </div>
           </div>
+          <p className="brand__tag">{company.tagline}</p>
+          <NavLinks onNavigate={() => setMenuOpen(false)} />
         </div>
-
-        <NavLinks onNavigate={() => setMenuOpen(false)} />
 
         <div className="sidebar__foot">
           <button type="button" className="btn btn--ghost btn--block" onClick={exportExcel}>
+            <Download className="w-4 h-4" aria-hidden />
             تصدير Excel
           </button>
           <form method="post" action="/api/auth/logout">
-            <button type="submit" className="btn btn--ghost btn--block">
+            <button type="submit" className="btn btn--logout btn--block">
+              <LogOut className="w-4 h-4" aria-hidden />
               تسجيل الخروج
             </button>
           </form>
           <a className="sidebar__phone" href={`tel:${company.phone}`}>
-            {company.phone}
+            <Phone aria-hidden />
+            <span dir="ltr">{company.phone}</span>
           </a>
         </div>
       </aside>

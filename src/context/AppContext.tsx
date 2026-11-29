@@ -45,6 +45,12 @@ type AppContextValue = {
   addPayment: (orderId: string, amount: number, note?: string, date?: string) => void;
   removePayment: (orderId: string, paymentId: string) => void;
   resetDemo: () => void;
+  /** Wipe all client orders (empty app — not demo seed). */
+  clearAllOrders: () => void;
+  /** Snapshot of local order storage for backup download. */
+  getOrdersBackup: () => AppData;
+  /** Replace local client orders from a backup restore. */
+  restoreOrdersBackup: (backup: AppData) => void;
 };
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -200,6 +206,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     persist(createSeedData());
   }, [persist]);
 
+  const clearAllOrders = useCallback(() => {
+    persist({ orders: [], nextInvoiceSeq: 1 });
+  }, [persist]);
+
+  const getOrdersBackup = useCallback(() => data, [data]);
+
+  const restoreOrdersBackup = useCallback(
+    (backup: AppData) => {
+      const orders = Array.isArray(backup?.orders) ? backup.orders : [];
+      const nextInvoiceSeq =
+        typeof backup?.nextInvoiceSeq === "number" && backup.nextInvoiceSeq > 0
+          ? backup.nextInvoiceSeq
+          : 1;
+      persist({ orders, nextInvoiceSeq });
+    },
+    [persist],
+  );
+
   const value = useMemo<AppContextValue>(
     () => ({
       // Keep SSR and the first client paint identical (loading), then reveal
@@ -213,6 +237,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addPayment,
       removePayment,
       resetDemo,
+      clearAllOrders,
+      getOrdersBackup,
+      restoreOrdersBackup,
     }),
     [
       data.orders,
@@ -225,6 +252,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addPayment,
       removePayment,
       resetDemo,
+      clearAllOrders,
+      getOrdersBackup,
+      restoreOrdersBackup,
     ],
   );
 

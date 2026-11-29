@@ -2,10 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   WorkersValidationError,
+  WORKING_DAYS_PER_MONTH,
   assertPositiveAmount,
   assertWithinRemaining,
+  absenceDayFraction,
+  buildAbsenceDeductionNote,
   buildWorkerListBalance,
+  calcAbsenceDeductionAmount,
   calcCompletedProjectsTotal,
+  calcDailyRate,
   calcNetSalary,
   calcSalaryPeriodStatus,
   calcSalaryRemaining,
@@ -195,4 +200,40 @@ test("unpaid salary month status", () => {
   const result = calcSalaryPeriodStatus(45000, 0, 0);
   assert.equal(result.status, "unpaid");
   assert.equal(result.remainingAmount, 45000);
+});
+
+test("absence day fraction and daily rate", () => {
+  assert.equal(absenceDayFraction("absent"), 1);
+  assert.equal(absenceDayFraction("half_day"), 0.5);
+  assert.equal(absenceDayFraction("present"), 0);
+  assert.equal(absenceDayFraction("holiday"), 0);
+  assert.equal(WORKING_DAYS_PER_MONTH, 26);
+  assert.equal(calcDailyRate(52000), 2000);
+  assert.equal(calcAbsenceDeductionAmount(52000, "absent"), 2000);
+  assert.equal(calcAbsenceDeductionAmount(52000, "half_day"), 1000);
+  assert.equal(calcAbsenceDeductionAmount(52000, "present"), 0);
+});
+
+test("absence deduction note is clear for the worker", () => {
+  assert.equal(
+    buildAbsenceDeductionNote("2026-03-05", "absent"),
+    "خصم يوم عمل بسبب الغياب · 05/03/2026",
+  );
+  assert.equal(
+    buildAbsenceDeductionNote("2026-03-05", "half_day"),
+    "خصم نصف يوم عمل بسبب الغياب · 05/03/2026",
+  );
+});
+
+test("net salary drops by one day when absence deduction applied", () => {
+  const daily = calcDailyRate(52000);
+  const result = recalcSalaryPeriodTotals({
+    monthlySalarySnapshot: 52000,
+    deductions: [{ amount: daily }],
+    advances: [],
+    payments: [],
+  });
+  assert.equal(result.totalDeductions, 2000);
+  assert.equal(result.netSalary, 50000);
+  assert.equal(result.remainingAmount, 50000);
 });

@@ -366,8 +366,11 @@ export function WorkerProfile({ id }: { id: string }) {
       date: todayISO(),
       baseSalary: p.monthlySalarySnapshot,
       netSalary: p.netSalary,
+      totalBonuses: p.totalBonuses,
+      totalDeductions: p.totalDeductions,
       totalAdvances: p.totalAdvances,
       totalPayments: p.totalPayments,
+      adjustments: adjustments.filter((a) => a.salaryPeriodId === p.id),
       note: `حالة: ${SALARY_STATUS_LABELS[p.status]}`,
     });
   }
@@ -406,6 +409,7 @@ export function WorkerProfile({ id }: { id: string }) {
       periods,
       advances,
       payments,
+      adjustments,
       assignments,
       balance,
       taskBalance,
@@ -701,6 +705,9 @@ export function WorkerProfile({ id }: { id: string }) {
                         <span className="badge">
                           {ADJUSTMENT_KIND_LABELS[a.kind]}
                         </span>{" "}
+                        {a.attendanceId && (
+                          <span className="badge badge--termine">من التوقيت</span>
+                        )}{" "}
                         <strong className="font-mono">{formatDA(a.amount)}</strong>
                         <span className="muted">
                           {" "}
@@ -708,24 +715,30 @@ export function WorkerProfile({ id }: { id: string }) {
                           {a.note ? ` · ${a.note}` : ""}
                         </span>
                       </div>
-                      <div className="row-actions">
-                        <button
-                          type="button"
-                          className="btn btn--ghost"
-                          onClick={() => openEdit({ type: "adjustment", row: a })}
-                          disabled={!worker.isActive}
-                        >
-                          تعديل
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn--ghost"
-                          onClick={() => void removeEntry({ type: "adjustment", row: a })}
-                          disabled={!worker.isActive}
-                        >
-                          حذف
-                        </button>
-                      </div>
+                      {!a.attendanceId ? (
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="btn btn--ghost"
+                            onClick={() => openEdit({ type: "adjustment", row: a })}
+                            disabled={!worker.isActive}
+                          >
+                            تعديل
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn--ghost"
+                            onClick={() => void removeEntry({ type: "adjustment", row: a })}
+                            disabled={!worker.isActive}
+                          >
+                            حذف
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="muted" style={{ fontSize: "0.85rem" }}>
+                          يُدار من صفحة التوقيت
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>

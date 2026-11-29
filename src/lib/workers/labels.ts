@@ -1,4 +1,9 @@
-import type { AssignmentStatus, SalaryPeriodStatus, WorkerType } from "./types";
+import type {
+  AssignmentStatus,
+  AttendanceStatus,
+  SalaryPeriodStatus,
+  WorkerType,
+} from "./types";
 
 export const WORKER_TYPE_LABELS: Record<WorkerType, string> = {
   salaried: "موظف براتب",
@@ -20,6 +25,13 @@ export const ASSIGNMENT_STATUS_LABELS: Record<AssignmentStatus, string> = {
   todo: "للإنجاز",
   in_progress: "قيد التنفيذ",
   completed: "منتهٍ",
+};
+
+export const ATTENDANCE_STATUS_LABELS: Record<AttendanceStatus, string> = {
+  present: "حاضر",
+  absent: "غائب",
+  half_day: "نصف يوم",
+  holiday: "عطلة",
 };
 
 export const MONTH_LABELS = [

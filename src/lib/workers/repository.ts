@@ -5,7 +5,9 @@ import {
   assertValidDate,
   assertMonthYear,
   assertWithinRemaining,
+  buildAbsenceDeductionNote,
   buildWorkerListBalance,
+  calcAbsenceDeductionAmount,
   calcTaskWorkerBalance,
   isPeriodSettled,
   nextMonthYear,
@@ -17,6 +19,11 @@ import { formatSalaryPeriodLabel } from "./labels";
 import type {
   AssignmentInput,
   AssignmentStatus,
+  AttendanceDayBoardRow,
+  AttendanceInput,
+  AttendanceMonthSummary,
+  AttendanceStatus,
+  AttendanceUpdateInput,
   BulkSalaryPeriodResult,
   MoneyEntryInput,
   MoneyEntryUpdateInput,
@@ -28,6 +35,7 @@ import type {
   SalaryPeriodStatus,
   Worker,
   WorkerAdvance,
+  WorkerAttendance,
   WorkerInput,
   WorkerListItem,
   WorkerPayment,
@@ -97,6 +105,7 @@ type AdjustmentRow = {
   amount: number | string;
   date: string;
   note: string;
+  attendance_id?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -116,6 +125,26 @@ type AssignmentRow = {
   updated_at: string;
   workers?: { full_name: string } | { full_name: string }[] | null;
 };
+
+type AttendanceRow = {
+  id: string;
+  worker_id: string;
+  work_date: string;
+  status: AttendanceStatus;
+  project_id: string | null;
+  project_label: string;
+  note: string;
+  created_at: string;
+  updated_at: string;
+  workers?: { full_name: string } | { full_name: string }[] | null;
+};
+
+const ATTENDANCE_STATUSES: AttendanceStatus[] = [
+  "present",
+  "absent",
+  "half_day",
+  "holiday",
+];
 
 function mapWorker(row: WorkerRow): Worker {
   return {
@@ -195,9 +224,147 @@ function mapAdjustment(row: AdjustmentRow): SalaryAdjustment {
     amount: Number(row.amount),
     date: row.date,
     note: row.note,
+    attendanceId: row.attendance_id ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+function parseWorkDateParts(workDate: string): { month: number; year: number } {
+  const [y, m] = workDate.split("-").map(Number);
+  return { year: y, month: m };
+}
+
+async function findSalaryPeriodForMonth(
+  workerId: string,
+  month: number,
+  year: number,
+): Promise<SalaryPeriod | null> {
+  const db = supabaseServer();
+  const { data, error } = await db
+    .from("salary_periods")
+    .select("*")
+    .eq("worker_id", workerId)
+    .eq("month", month)
+    .eq("year", year)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? mapPeriod(data as SalaryPeriodRow) : null;
+}
+
+/**
+ * Upsert or remove the auto day-rate deduction tied to one attendance row.
+ * No-op for task workers, non-deductible statuses, or when the month period
+ * does not exist yet (sync runs again when the period is created).
+ */
+async function syncAbsenceDeductionForAttendance(
+  attendance: WorkerAttendance,
+): Promise<void> {
+  const worker = await getWorker(attendance.workerId);
+  if (worker.workerType !== "salaried") {
+    const removedPeriodId = await removeAbsenceDeductionByAttendanceId(
+      attendance.id,
+    );
+    if (removedPeriodId) await refreshSalaryPeriod(removedPeriodId);
+    return;
+  }
+
+  const { month, year } = parseWorkDateParts(attendance.workDate);
+  const period = await findSalaryPeriodForMonth(worker.id, month, year);
+  const baseSalary = period?.monthlySalarySnapshot ?? worker.monthlySalary ?? 0;
+  const deductionAmount =
+    baseSalary > 0
+      ? calcAbsenceDeductionAmount(baseSalary, attendance.status)
+      : 0;
+
+  if (!period || deductionAmount <= 0) {
+    const removedPeriodId = await removeAbsenceDeductionByAttendanceId(
+      attendance.id,
+    );
+    const refreshId = removedPeriodId ?? (period && deductionAmount <= 0 ? period.id : null);
+    if (refreshId) await refreshSalaryPeriod(refreshId);
+    return;
+  }
+
+  const note = buildAbsenceDeductionNote(attendance.workDate, attendance.status);
+  const db = supabaseServer();
+  const { data: existing, error: findErr } = await db
+    .from("salary_adjustments")
+    .select("*")
+    .eq("attendance_id", attendance.id)
+    .maybeSingle();
+  if (findErr) throw findErr;
+
+  const now = new Date().toISOString();
+  if (existing) {
+    const current = mapAdjustment(existing as AdjustmentRow);
+    const { error } = await db
+      .from("salary_adjustments")
+      .update({
+        salary_period_id: period.id,
+        kind: "deduction",
+        amount: deductionAmount,
+        date: attendance.workDate,
+        note,
+        updated_at: now,
+      })
+      .eq("id", current.id);
+    if (error) throw error;
+    if (current.salaryPeriodId !== period.id) {
+      await refreshSalaryPeriod(current.salaryPeriodId);
+    }
+    await refreshSalaryPeriod(period.id);
+    return;
+  }
+
+  const { error } = await db.from("salary_adjustments").insert({
+    worker_id: worker.id,
+    salary_period_id: period.id,
+    kind: "deduction",
+    amount: deductionAmount,
+    date: attendance.workDate,
+    note,
+    attendance_id: attendance.id,
+    created_at: now,
+    updated_at: now,
+  });
+  if (error) throw error;
+  await refreshSalaryPeriod(period.id);
+}
+
+async function removeAbsenceDeductionByAttendanceId(
+  attendanceId: string,
+): Promise<string | null> {
+  const db = supabaseServer();
+  const { data: existing, error: findErr } = await db
+    .from("salary_adjustments")
+    .select("*")
+    .eq("attendance_id", attendanceId)
+    .maybeSingle();
+  if (findErr) throw findErr;
+  if (!existing) return null;
+
+  const current = mapAdjustment(existing as AdjustmentRow);
+  const { error } = await db
+    .from("salary_adjustments")
+    .delete()
+    .eq("id", current.id);
+  if (error) throw error;
+  return current.salaryPeriodId;
+}
+
+/** Apply auto absence deductions for every attendance row in a salary period month. */
+async function syncAbsenceDeductionsForPeriod(
+  period: SalaryPeriod,
+): Promise<void> {
+  const from = `${period.year}-${String(period.month).padStart(2, "0")}-01`;
+  const lastDay = new Date(period.year, period.month, 0).getDate();
+  const to = `${period.year}-${String(period.month).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+  const records = await listAttendanceForWorker(period.workerId, { from, to });
+
+  for (const row of records) {
+    await syncAbsenceDeductionForAttendance(row);
+  }
 }
 
 function mapAssignment(row: AssignmentRow): WorkerProjectAssignment {
@@ -217,6 +384,29 @@ function mapAssignment(row: AssignmentRow): WorkerProjectAssignment {
     updatedAt: row.updated_at,
     workerName: workerRel?.full_name,
   };
+}
+
+function mapAttendance(row: AttendanceRow): WorkerAttendance {
+  const workerRel = Array.isArray(row.workers) ? row.workers[0] : row.workers;
+  return {
+    id: row.id,
+    workerId: row.worker_id,
+    workDate: row.work_date,
+    status: row.status,
+    projectId: row.project_id ?? undefined,
+    projectLabel: row.project_label ?? "",
+    note: row.note ?? "",
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    workerName: workerRel?.full_name,
+  };
+}
+
+function assertAttendanceStatus(status: string): AttendanceStatus {
+  if (!ATTENDANCE_STATUSES.includes(status as AttendanceStatus)) {
+    throw new WorkersValidationError("حالة الحضور غير صالحة");
+  }
+  return status as AttendanceStatus;
 }
 
 function roleLabel(worker: Worker): string {
@@ -397,6 +587,12 @@ export async function deleteWorker(id: string): Promise<void> {
     .eq("worker_id", id);
   steps.push({ table: "worker_project_assignments", error: asErr });
 
+  const { error: attErr } = await db
+    .from("worker_attendance")
+    .delete()
+    .eq("worker_id", id);
+  steps.push({ table: "worker_attendance", error: attErr });
+
   for (const step of steps) {
     if (step.error) throw step.error;
   }
@@ -510,11 +706,11 @@ export async function createSalaryPeriod(input: SalaryPeriodInput): Promise<Sala
         note: `ترحيل المتبقي إلى ${newLabel}`,
       });
     }
-
-    return refreshSalaryPeriod(period.id);
   }
 
-  return period;
+  // Apply any absences already recorded for this month (end-of-month payroll).
+  await syncAbsenceDeductionsForPeriod(period);
+  return refreshSalaryPeriod(period.id);
 }
 
 /** Preview unpaid carry when creating a period (UI alert). */
@@ -982,6 +1178,11 @@ export async function updateAdjustment(
     .single();
   if (eErr) throw eErr;
   const current = mapAdjustment(existing as AdjustmentRow);
+  if (current.attendanceId) {
+    throw new WorkersValidationError(
+      "خصم الغياب يُدار تلقائياً من التوقيت — غيّر حالة الحضور بدل التعديل اليدوي",
+    );
+  }
   const worker = await getWorker(workerId);
   assertWorkerActiveForMoney(worker);
 
@@ -1019,6 +1220,11 @@ export async function deleteAdjustment(id: string, workerId: string): Promise<vo
     .single();
   if (eErr) throw eErr;
   const current = mapAdjustment(existing as AdjustmentRow);
+  if (current.attendanceId) {
+    throw new WorkersValidationError(
+      "خصم الغياب يُدار تلقائياً من التوقيت — غيّر حالة الحضور بدل الحذف اليدوي",
+    );
+  }
   const worker = await getWorker(workerId);
   assertWorkerActiveForMoney(worker);
 
@@ -1185,8 +1391,21 @@ export async function replaceAssignment(
 
 export async function getWorkerProfile(id: string) {
   const worker = await getWorker(id);
-  const [periods, advances, payments, assignments, adjustments] = await Promise.all([
-    listSalaryPeriods(id),
+  let periods = await listSalaryPeriods(id);
+
+  // Keep open months aligned with payroll (absences before period creation,
+  // or before auto-deduction was enabled).
+  if (worker.workerType === "salaried" && periods.length > 0) {
+    const openPeriods = periods.filter((p) => p.status !== "paid");
+    for (const period of openPeriods) {
+      await syncAbsenceDeductionsForPeriod(period);
+    }
+    if (openPeriods.length > 0) {
+      periods = await listSalaryPeriods(id);
+    }
+  }
+
+  const [advances, payments, assignments, adjustments] = await Promise.all([
     listAdvances(id),
     listPayments(id),
     listAssignmentsForWorker(id),
@@ -1229,12 +1448,27 @@ export async function listWorkersWithBalances(filters?: {
   const workers = await listWorkers();
   const db = supabaseServer();
 
+  // Only columns needed for list balances / labels — avoid select("*") payload.
   const [{ data: periods, error: pErr }, { data: advances, error: aErr }, { data: payments, error: payErr }, { data: assignments, error: asErr }] =
     await Promise.all([
-      db.from("salary_periods").select("*"),
-      db.from("worker_advances").select("*"),
-      db.from("worker_payments").select("*"),
-      db.from("worker_project_assignments").select("*"),
+      db
+        .from("salary_periods")
+        .select(
+          "id, worker_id, month, year, monthly_salary_snapshot, total_bonuses, total_deductions, net_salary, total_advances, total_payments, remaining_amount, status, created_at, updated_at",
+        )
+        .order("year", { ascending: false })
+        .order("month", { ascending: false }),
+      db
+        .from("worker_advances")
+        .select("id, worker_id, amount, date, note, salary_period_id, created_at, updated_at"),
+      db
+        .from("worker_payments")
+        .select("id, worker_id, amount, date, note, salary_period_id, created_at, updated_at"),
+      db
+        .from("worker_project_assignments")
+        .select(
+          "id, worker_id, project_id, project_label, agreed_price, status, start_date, end_date, notes, is_current, created_at, updated_at",
+        ),
     ]);
   if (pErr) throw pErr;
   if (aErr) throw aErr;
@@ -1365,6 +1599,250 @@ export async function getWorkersDashboard(): Promise<{
     missingCurrentMonthCount,
   };
   return { stats, workers };
+}
+
+export async function listAttendanceForDate(
+  workDate: string,
+): Promise<WorkerAttendance[]> {
+  assertValidDate(workDate);
+  const db = supabaseServer();
+  const { data, error } = await db
+    .from("worker_attendance")
+    .select("*, workers(full_name)")
+    .eq("work_date", workDate)
+    .order("created_at", { ascending: true });
+  if (error) throw error;
+  return ((data as AttendanceRow[]) ?? []).map(mapAttendance);
+}
+
+export async function listAttendanceForWorker(
+  workerId: string,
+  opts?: { from?: string; to?: string; limit?: number },
+): Promise<WorkerAttendance[]> {
+  await getWorker(workerId);
+  const db = supabaseServer();
+  let query = db
+    .from("worker_attendance")
+    .select("*")
+    .eq("worker_id", workerId)
+    .order("work_date", { ascending: false });
+
+  if (opts?.from) {
+    assertValidDate(opts.from, "من تاريخ");
+    query = query.gte("work_date", opts.from);
+  }
+  if (opts?.to) {
+    assertValidDate(opts.to, "إلى تاريخ");
+    query = query.lte("work_date", opts.to);
+  }
+  if (opts?.limit && opts.limit > 0) {
+    query = query.limit(opts.limit);
+  }
+
+  const { data, error } = await query;
+  if (error) throw error;
+  return ((data as AttendanceRow[]) ?? []).map(mapAttendance);
+}
+
+export async function listAttendanceForProject(
+  projectId: string,
+  opts?: { limit?: number },
+): Promise<WorkerAttendance[]> {
+  const id = projectId.trim();
+  if (!id) {
+    throw new WorkersValidationError("معرّف المشروع مطلوب");
+  }
+  const db = supabaseServer();
+  let query = db
+    .from("worker_attendance")
+    .select("*, workers(full_name)")
+    .eq("project_id", id)
+    .order("work_date", { ascending: false });
+  if (opts?.limit && opts.limit > 0) {
+    query = query.limit(opts.limit);
+  }
+  const { data, error } = await query;
+  if (error) throw error;
+  return ((data as AttendanceRow[]) ?? []).map(mapAttendance);
+}
+
+export async function getAttendanceDayBoard(
+  workDate: string,
+): Promise<{ date: string; rows: AttendanceDayBoardRow[] }> {
+  assertValidDate(workDate);
+  const [workers, attendance] = await Promise.all([
+    listWorkers(),
+    listAttendanceForDate(workDate),
+  ]);
+  const byWorker = new Map(attendance.map((a) => [a.workerId, a]));
+  const active = workers.filter((w) => w.isActive);
+  const inactiveWithRecord = workers.filter(
+    (w) => !w.isActive && byWorker.has(w.id),
+  );
+  const ordered = [...active, ...inactiveWithRecord];
+  return {
+    date: workDate,
+    rows: ordered.map((worker) => ({
+      worker,
+      attendance: byWorker.get(worker.id) ?? null,
+    })),
+  };
+}
+
+export function summarizeAttendanceMonth(
+  records: WorkerAttendance[],
+): AttendanceMonthSummary {
+  const summary: AttendanceMonthSummary = {
+    present: 0,
+    absent: 0,
+    halfDay: 0,
+    holiday: 0,
+    total: records.length,
+  };
+  for (const row of records) {
+    if (row.status === "present") summary.present += 1;
+    else if (row.status === "absent") summary.absent += 1;
+    else if (row.status === "half_day") summary.halfDay += 1;
+    else if (row.status === "holiday") summary.holiday += 1;
+  }
+  return summary;
+}
+
+export async function getWorkerAttendanceMonthSummary(
+  workerId: string,
+  month: number,
+  year: number,
+): Promise<AttendanceMonthSummary> {
+  assertMonthYear(month, year);
+  const from = `${year}-${String(month).padStart(2, "0")}-01`;
+  const lastDay = new Date(year, month, 0).getDate();
+  const to = `${year}-${String(month).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+  const records = await listAttendanceForWorker(workerId, { from, to });
+  return summarizeAttendanceMonth(records);
+}
+
+export async function upsertAttendance(
+  input: AttendanceInput,
+): Promise<WorkerAttendance> {
+  await getWorker(input.workerId);
+  const workDate = assertValidDate(input.workDate);
+  const status = assertAttendanceStatus(input.status);
+  const projectId =
+    input.projectId === null || input.projectId === undefined
+      ? null
+      : String(input.projectId).trim() || null;
+  const projectLabel = (input.projectLabel ?? "").trim();
+  const note = (input.note ?? "").trim();
+
+  const db = supabaseServer();
+  const { data, error } = await db
+    .from("worker_attendance")
+    .upsert(
+      {
+        worker_id: input.workerId,
+        work_date: workDate,
+        status,
+        project_id: projectId,
+        project_label: projectId ? projectLabel : "",
+        note,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "worker_id,work_date" },
+    )
+    .select("*, workers(full_name)")
+    .single();
+  if (error) throw error;
+  const attendance = mapAttendance(data as AttendanceRow);
+  await syncAbsenceDeductionForAttendance(attendance);
+  return attendance;
+}
+
+export async function updateAttendance(
+  id: string,
+  input: AttendanceUpdateInput,
+): Promise<WorkerAttendance> {
+  const db = supabaseServer();
+  const { data: existing, error: findErr } = await db
+    .from("worker_attendance")
+    .select("*")
+    .eq("id", id)
+    .single();
+  if (findErr) throw findErr;
+
+  const patch: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  };
+  if (input.status !== undefined) {
+    patch.status = assertAttendanceStatus(input.status);
+  }
+  if (input.projectId !== undefined) {
+    const projectId =
+      input.projectId === null ? null : String(input.projectId).trim() || null;
+    patch.project_id = projectId;
+    if (!projectId) patch.project_label = "";
+  }
+  if (input.projectLabel !== undefined) {
+    patch.project_label = input.projectLabel.trim();
+  }
+  if (input.note !== undefined) {
+    patch.note = input.note.trim();
+  }
+
+  const { data, error } = await db
+    .from("worker_attendance")
+    .update(patch)
+    .eq("id", id)
+    .select("*, workers(full_name)")
+    .single();
+  if (error) throw error;
+  void existing;
+  const attendance = mapAttendance(data as AttendanceRow);
+  await syncAbsenceDeductionForAttendance(attendance);
+  return attendance;
+}
+
+export async function deleteAttendance(id: string): Promise<void> {
+  const db = supabaseServer();
+  const { data: existing, error: findErr } = await db
+    .from("worker_attendance")
+    .select("*")
+    .eq("id", id)
+    .single();
+  if (findErr) throw findErr;
+
+  const removedPeriodId = await removeAbsenceDeductionByAttendanceId(id);
+  const { error } = await db.from("worker_attendance").delete().eq("id", id);
+  if (error) throw error;
+  if (removedPeriodId) await refreshSalaryPeriod(removedPeriodId);
+  void existing;
+}
+
+export async function bulkMarkAttendancePresent(
+  workDate: string,
+  workerIds?: string[],
+): Promise<{ updated: number }> {
+  assertValidDate(workDate);
+  const board = await getAttendanceDayBoard(workDate);
+  const targets = board.rows.filter((row) => {
+    if (workerIds && workerIds.length > 0) {
+      return workerIds.includes(row.worker.id);
+    }
+    return row.worker.isActive && !row.attendance;
+  });
+
+  let updated = 0;
+  for (const row of targets) {
+    await upsertAttendance({
+      workerId: row.worker.id,
+      workDate,
+      status: "present",
+      projectId: row.attendance?.projectId,
+      projectLabel: row.attendance?.projectLabel,
+      note: row.attendance?.note,
+    });
+    updated += 1;
+  }
+  return { updated };
 }
 
 export function apiErrorMessage(error: unknown): string {

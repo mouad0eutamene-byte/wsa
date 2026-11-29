@@ -2,6 +2,7 @@ export type WorkerType = "salaried" | "task";
 export type SalaryPeriodStatus = "unpaid" | "partial" | "paid";
 export type AssignmentStatus = "todo" | "in_progress" | "completed";
 export type SalaryAdjustmentKind = "bonus" | "deduction";
+export type AttendanceStatus = "present" | "absent" | "half_day" | "holiday";
 
 export interface Worker {
   id: string;
@@ -65,6 +66,8 @@ export interface SalaryAdjustment {
   amount: number;
   date: string;
   note: string;
+  /** When set, this line was auto-created from pointage (absence / half-day). */
+  attendanceId?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -83,6 +86,32 @@ export interface WorkerProjectAssignment {
   createdAt: string;
   updatedAt: string;
   workerName?: string;
+}
+
+export interface WorkerAttendance {
+  id: string;
+  workerId: string;
+  workDate: string;
+  status: AttendanceStatus;
+  projectId?: string;
+  projectLabel: string;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+  workerName?: string;
+}
+
+export interface AttendanceDayBoardRow {
+  worker: Worker;
+  attendance: WorkerAttendance | null;
+}
+
+export interface AttendanceMonthSummary {
+  present: number;
+  absent: number;
+  halfDay: number;
+  holiday: number;
+  total: number;
 }
 
 export interface WorkerListItem extends Worker {
@@ -186,4 +215,20 @@ export interface AssignmentInput {
   startDate?: string;
   endDate?: string;
   notes?: string;
+}
+
+export interface AttendanceInput {
+  workerId: string;
+  workDate: string;
+  status: AttendanceStatus;
+  projectId?: string | null;
+  projectLabel?: string;
+  note?: string;
+}
+
+export interface AttendanceUpdateInput {
+  status?: AttendanceStatus;
+  projectId?: string | null;
+  projectLabel?: string;
+  note?: string;
 }

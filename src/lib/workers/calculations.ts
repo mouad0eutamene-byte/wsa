@@ -1,5 +1,6 @@
 import type {
   AssignmentStatus,
+  AttendanceStatus,
   SalaryPeriodStatus,
   WorkerProjectAssignment,
 } from "./types";
@@ -9,6 +10,59 @@ export class WorkersValidationError extends Error {
     super(message);
     this.name = "WorkersValidationError";
   }
+}
+
+/**
+ * Standard working days used to derive a daily rate from monthly salary
+ * (common Algerian payroll convention: راتب ÷ 26).
+ */
+export const WORKING_DAYS_PER_MONTH = 26;
+
+/** Fraction of a work day deducted for each attendance status. */
+export function absenceDayFraction(status: AttendanceStatus): number {
+  if (status === "absent") return 1;
+  if (status === "half_day") return 0.5;
+  return 0;
+}
+
+/** Daily rate from monthly salary snapshot (rounded to 2 decimals). */
+export function calcDailyRate(
+  monthlySalary: number,
+  workingDays = WORKING_DAYS_PER_MONTH,
+): number {
+  if (!Number.isFinite(monthlySalary) || monthlySalary <= 0) {
+    throw new WorkersValidationError("الراتب الشهري غير صالح لحساب يوم العمل");
+  }
+  if (!Number.isFinite(workingDays) || workingDays <= 0) {
+    throw new WorkersValidationError("عدد أيام العمل غير صالح");
+  }
+  return Math.round((monthlySalary / workingDays) * 100) / 100;
+}
+
+/** Deduction amount for an attendance status (0 if no pay impact). */
+export function calcAbsenceDeductionAmount(
+  monthlySalary: number,
+  status: AttendanceStatus,
+  workingDays = WORKING_DAYS_PER_MONTH,
+): number {
+  const fraction = absenceDayFraction(status);
+  if (fraction <= 0) return 0;
+  const daily = calcDailyRate(monthlySalary, workingDays);
+  return Math.round(daily * fraction * 100) / 100;
+}
+
+/** Clear Arabic note so the worker understands the payroll line. */
+export function buildAbsenceDeductionNote(
+  workDate: string,
+  status: AttendanceStatus,
+): string {
+  const [y, m, d] = workDate.split("-");
+  const formatted =
+    y && m && d ? `${d}/${m}/${y}` : workDate;
+  if (status === "half_day") {
+    return `خصم نصف يوم عمل بسبب الغياب · ${formatted}`;
+  }
+  return `خصم يوم عمل بسبب الغياب · ${formatted}`;
 }
 
 export function assertPositiveAmount(amount: number, label = "المبلغ"): number {

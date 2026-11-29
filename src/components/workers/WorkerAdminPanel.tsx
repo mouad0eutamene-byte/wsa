@@ -7,16 +7,19 @@ import { workersFetch } from "@/lib/workers/api";
 import { defaultDateForPeriod, isPeriodSettled } from "@/lib/workers/calculations";
 import {
   ASSIGNMENT_STATUS_LABELS,
+  ATTENDANCE_STATUS_LABELS,
   formatSalaryPeriodLabel,
   MONTH_LABELS,
   SALARY_STATUS_LABELS,
   WORKER_TYPE_LABELS,
 } from "@/lib/workers/labels";
 import type {
+  AttendanceMonthSummary,
   SalaryPeriod,
   TaskWorkerBalance,
   Worker,
   WorkerAdvance,
+  WorkerAttendance,
   WorkerInput,
   WorkerPayment,
   WorkerProjectAssignment,
@@ -68,6 +71,10 @@ export function WorkerAdminPanel({ workerId, onChanged, onDeleted }: Props) {
   const [payAmount, setPayAmount] = useState("");
   const [payNote, setPayNote] = useState("");
   const [payDate, setPayDate] = useState(todayISO());
+  const [attendanceMonth, setAttendanceMonth] = useState<{
+    summary: AttendanceMonthSummary;
+    records: WorkerAttendance[];
+  } | null>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -77,13 +84,29 @@ export function WorkerAdminPanel({ workerId, onChanged, onDeleted }: Props) {
   const load = useCallback(async () => {
     if (!workerId) {
       setData(null);
+      setAttendanceMonth(null);
       return;
     }
     setLoading(true);
     setError("");
+    // Drop stale profile when switching workers so we don't flash the wrong person.
+    setData((prev) => (prev?.worker.id === workerId ? prev : null));
+    setAttendanceMonth(null);
     try {
-      const profile = await workersFetch<ProfilePayload>(`/api/workers/${workerId}`);
+      const now = new Date();
+      const month = now.getMonth() + 1;
+      const year = now.getFullYear();
+      const [profile, attendance] = await Promise.all([
+        workersFetch<ProfilePayload>(`/api/workers/${workerId}`),
+        workersFetch<{
+          summary: AttendanceMonthSummary;
+          records: WorkerAttendance[];
+        }>(
+          `/api/workers/${workerId}/attendance?month=${month}&year=${year}`,
+        ).catch(() => null),
+      ]);
       setData(profile);
+      setAttendanceMonth(attendance);
       setSelectedPeriodId((current) => {
         if (current && profile.periods.some((p) => p.id === current)) return current;
         return profile.periods[0]?.id ?? "";
@@ -91,6 +114,7 @@ export function WorkerAdminPanel({ workerId, onChanged, onDeleted }: Props) {
     } catch (err) {
       setError(err instanceof Error ? err.message : "تعذّر التحميل");
       setData(null);
+      setAttendanceMonth(null);
     } finally {
       setLoading(false);
     }
@@ -259,7 +283,7 @@ export function WorkerAdminPanel({ workerId, onChanged, onDeleted }: Props) {
 
   async function removeWorker() {
     const ok = window.confirm(
-      `حذف العامل «${worker.fullName}» نهائياً؟\n\nسيتم حذف السلف والمدفوعات وفترات الراتب والتعيينات المرتبطة.\nلا يمكن التراجع.\n\nملاحظة: للتعطيل فقط استخدم تعديل الحالة بدلاً من الحذف.`,
+      `حذف العامل «${worker.fullName}» نهائياً؟\n\nسيتم حذف السلف والمدفوعات وفترات الراتب والتعيينات والتوقيت المرتبط.\nلا يمكن التراجع.\n\nملاحظة: للتعطيل فقط استخدم تعديل الحالة بدلاً من الحذف.`,
     );
     if (!ok) return;
     const typed = window.prompt(
@@ -520,6 +544,61 @@ export function WorkerAdminPanel({ workerId, onChanged, onDeleted }: Props) {
             )}
           </section>
         )}
+
+        <section className="panel wa-card wa-card--wide">
+          <div className="panel__head">
+            <h3>توقيت الشهر الحالي</h3>
+            <Link href="/workers?view=pointage" className="link">
+              لوحة التوقيت
+            </Link>
+          </div>
+          {worker.workerType === "salaried" && (
+            <p className="muted" style={{ marginBottom: "0.65rem" }}>
+              الغياب يخصم يوم عمل تلقائياً من راتب الشهر (نصف يوم = نصف خصم). يظهر السبب في تفاصيل الدفع.
+            </p>
+          )}
+          {!attendanceMonth ? (
+            <p className="muted">لا يوجد سجل توقيت لهذا الشهر بعد.</p>
+          ) : (
+            <>
+              <div className="wa-mini-stats">
+                <div>
+                  <span className="muted">حاضر</span>
+                  <strong>{attendanceMonth.summary.present}</strong>
+                </div>
+                <div>
+                  <span className="muted">غائب</span>
+                  <strong>{attendanceMonth.summary.absent}</strong>
+                </div>
+                <div>
+                  <span className="muted">نصف يوم</span>
+                  <strong>{attendanceMonth.summary.halfDay}</strong>
+                </div>
+                <div>
+                  <span className="muted">عطلة</span>
+                  <strong>{attendanceMonth.summary.holiday}</strong>
+                </div>
+              </div>
+              <ul className="wa-attendance-list">
+                {attendanceMonth.records.slice(0, 8).map((row) => (
+                  <li key={row.id}>
+                    <span>{formatDate(row.workDate)}</span>
+                    <span className={`badge badge--att-${row.status}`}>
+                      {ATTENDANCE_STATUS_LABELS[row.status]}
+                    </span>
+                    <span className="muted">
+                      {row.projectLabel || "—"}
+                      {row.note ? ` · ${row.note}` : ""}
+                    </span>
+                  </li>
+                ))}
+                {attendanceMonth.records.length === 0 && (
+                  <li className="muted">لم يُسجَّل حضور هذا الشهر.</li>
+                )}
+              </ul>
+            </>
+          )}
+        </section>
 
         {worker.workerType === "salaried" && (
           <section className="panel wa-card wa-card--wide">

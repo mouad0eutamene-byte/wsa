@@ -8,6 +8,7 @@ import { formatDA, formatDate, todayISO } from "@/lib/format";
 import { paidAmount, remainingAmount, type ProjectModel, type WorkStage } from "@/lib/types";
 import { ProgressRail } from "./ProgressRail";
 import { KitchenDesigner } from "./KitchenDesigner";
+import { ClientAttendanceLog } from "./workers/ClientAttendanceLog";
 import { ProjectWorkerAssignment } from "./workers/ProjectWorkerAssignment";
 
 export function ClientDetail({ id }: { id: string }) {
@@ -254,6 +255,8 @@ export function ClientDetail({ id }: { id: string }) {
           projectLabel={`${order.clientName} — ${order.invoiceNumber}`}
         />
       )}
+
+      <ClientAttendanceLog projectId={order.id} />
 
       {(order.model === "cuisine" || order.model === "placard") && (
         <KitchenDesigner
