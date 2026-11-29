@@ -1,5 +1,8 @@
 import { jwtVerify, SignJWT } from "jose";
 
+import { verifyPassword } from "@/lib/platform/password";
+import { getPlatformPasswordHash } from "@/lib/platform/repository";
+
 const SESSION_COOKIE = "asa_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 
@@ -18,6 +21,33 @@ export function getAuthConfig() {
     throw new Error("Missing AUTH_EMAIL or AUTH_PASSWORD environment variable.");
   }
   return { email, password };
+}
+
+/** Prefer DB password hash when set; otherwise AUTH_PASSWORD from env. */
+export async function verifyAdminCredentials(email: string, password: string) {
+  const config = getAuthConfig();
+  if (email.trim().toLowerCase() !== config.email.trim().toLowerCase()) {
+    return false;
+  }
+  const hash = await getPlatformPasswordHash();
+  if (hash) return verifyPassword(password, hash);
+  return password === config.password;
+}
+
+/**
+ * Reset from login: current password, original AUTH_PASSWORD, or AUTH_RESET_SECRET.
+ */
+export async function canResetAdminPassword(email: string, recovery: string) {
+  const config = getAuthConfig();
+  if (email.trim().toLowerCase() !== config.email.trim().toLowerCase()) {
+    return false;
+  }
+  if (!recovery) return false;
+  if (await verifyAdminCredentials(email, recovery)) return true;
+  if (recovery === config.password) return true;
+  const resetSecret = process.env.AUTH_RESET_SECRET?.trim();
+  if (resetSecret && recovery === resetSecret) return true;
+  return false;
 }
 
 export async function createSessionToken(email: string) {

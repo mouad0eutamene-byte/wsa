@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { useApp } from "@/context/AppContext";
-import { COMPANY, MODEL_LABELS, STAGE_LABELS } from "@/lib/constants";
+import { MODEL_LABELS, STAGE_LABELS } from "@/lib/constants";
+import { useCompany } from "@/context/CompanyContext";
 import { formatDA, formatDate, todayISO } from "@/lib/format";
 import { paidAmount, remainingAmount } from "@/lib/types";
 import { BrandLogo } from "./BrandLogo";
 
 export function InvoiceView({ id }: { id: string }) {
   const { orders, ready } = useApp();
+  const { company } = useCompany();
   const order = useMemo(() => orders.find((o) => o.id === id), [orders, id]);
 
   if (!ready) return <p className="muted">جاري التحميل…</p>;
@@ -59,10 +61,11 @@ export function InvoiceView({ id }: { id: string }) {
           <div className="invoice__brand">
             <BrandLogo size="lg" />
             <div>
-              <p>{COMPANY.tagline}</p>
+              <p>{company.tagline}</p>
+              {company.address ? <p>{company.address}</p> : null}
               <p>
                 هاتف{" "}
-                <span dir="ltr">{COMPANY.phone}</span>
+                <span dir="ltr">{company.phone}</span>
               </p>
             </div>
           </div>
@@ -144,10 +147,10 @@ export function InvoiceView({ id }: { id: string }) {
 
         <footer className="invoice__footer">
           <p>
-            شكراً لثقتكم. لأي استفسار: <span dir="ltr">{COMPANY.phone}</span>
+            شكراً لثقتكم. لأي استفسار: <span dir="ltr">{company.phone}</span>
           </p>
           <p className="invoice__stamp">
-            {COMPANY.acronym} — {COMPANY.name}
+            {company.acronym} — {company.name}
           </p>
         </footer>
       </article>

@@ -1,6 +1,15 @@
-import { COMPANY } from "@/lib/constants";
 import { formatDA, formatDate } from "@/lib/format";
+import { getCompany } from "@/lib/platform/company";
 import { formatSalaryPeriodLabel } from "./labels";
+import type {
+  SalaryPeriod,
+  TaskWorkerBalance,
+  Worker,
+  WorkerAdvance,
+  WorkerPayment,
+  WorkerProjectAssignment,
+} from "./types";
+import { ASSIGNMENT_STATUS_LABELS, SALARY_STATUS_LABELS, WORKER_TYPE_LABELS } from "./labels";
 
 export type ReceiptKind = "period" | "advance" | "payment";
 
@@ -19,24 +28,38 @@ export interface PayrollReceiptData {
   totalPayments?: number;
 }
 
-export function openPayrollReceipt(data: PayrollReceiptData): void {
-  const periodLabel =
-    data.periodMonth && data.periodYear
-      ? formatSalaryPeriodLabel(data.periodMonth, data.periodYear)
-      : "—";
+export interface WorkerStatementData {
+  worker: Worker;
+  periods: SalaryPeriod[];
+  advances: WorkerAdvance[];
+  payments: WorkerPayment[];
+  assignments: WorkerProjectAssignment[];
+  balance: {
+    totalAdvances: number;
+    totalPayments: number;
+    remainingBalance: number;
+  };
+  taskBalance: TaskWorkerBalance | null;
+  printedAt: string;
+}
 
-  const kindLabel =
-    data.kind === "advance"
-      ? "وصل سلفة"
-      : data.kind === "payment"
-        ? "وصل دفعة"
-        : "وصل راتب الشهر";
+function brandHeaderHtml(): string {
+  const company = getCompany();
+  return `
+    <header class="brand">
+      <div class="brand__acronym">${escapeHtml(company.acronym)}</div>
+      <div class="brand__name">${escapeHtml(company.name)}</div>
+      ${company.address ? `<div class="brand__address">${escapeHtml(company.address)}</div>` : ""}
+      <div class="brand__phone">${escapeHtml(company.phone)}</div>
+    </header>`;
+}
 
+function openPrintWindow(title: string, bodyHtml: string, wide = false): void {
   const html = `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8" />
-  <title>${kindLabel} — ${data.workerName}</title>
+  <title>${escapeHtml(title)}</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -47,7 +70,7 @@ export function openPayrollReceipt(data: PayrollReceiptData): void {
       background: #fff;
     }
     .receipt {
-      max-width: 420px;
+      max-width: ${wide ? "720px" : "420px"};
       margin: 0 auto;
       border: 1px dashed #333;
       padding: 18px 16px;
@@ -64,11 +87,18 @@ export function openPayrollReceipt(data: PayrollReceiptData): void {
       letter-spacing: 0.04em;
     }
     .brand__name { font-size: 0.95rem; margin-top: 2px; }
+    .brand__address { font-size: 0.8rem; color: #444; margin-top: 4px; }
     .brand__phone { font-size: 0.8rem; color: #444; margin-top: 4px; direction: ltr; }
     h1 {
       font-size: 1.05rem;
       text-align: center;
       margin: 0 0 14px;
+    }
+    h2 {
+      font-size: 0.95rem;
+      margin: 18px 0 8px;
+      border-bottom: 1px solid #ddd;
+      padding-bottom: 4px;
     }
     .row {
       display: flex;
@@ -86,6 +116,18 @@ export function openPayrollReceipt(data: PayrollReceiptData): void {
       font-size: 1.05rem;
       font-weight: 800;
     }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+      margin-top: 6px;
+    }
+    th, td {
+      border: 1px solid #ccc;
+      padding: 6px 5px;
+      text-align: right;
+    }
+    th { background: #f3f3f3; font-weight: 700; }
     .sign {
       margin-top: 28px;
       display: grid;
@@ -114,12 +156,40 @@ export function openPayrollReceipt(data: PayrollReceiptData): void {
   <div class="actions">
     <button onclick="window.print()">طباعة</button>
   </div>
+  ${bodyHtml}
+  <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 200); };</script>
+</body>
+</html>`;
+
+  const win = window.open(
+    "",
+    "_blank",
+    `noopener,noreferrer,width=${wide ? 820 : 480},height=720`,
+  );
+  if (!win) {
+    alert("تعذّر فتح نافذة الطباعة — اسمح بالنوافذ المنبثقة");
+    return;
+  }
+  win.document.write(html);
+  win.document.close();
+}
+
+export function openPayrollReceipt(data: PayrollReceiptData): void {
+  const periodLabel =
+    data.periodMonth && data.periodYear
+      ? formatSalaryPeriodLabel(data.periodMonth, data.periodYear)
+      : "—";
+
+  const kindLabel =
+    data.kind === "advance"
+      ? "وصل سلفة"
+      : data.kind === "payment"
+        ? "وصل دفعة"
+        : "وصل راتب الشهر";
+
+  const body = `
   <article class="receipt">
-    <header class="brand">
-      <div class="brand__acronym">${COMPANY.acronym}</div>
-      <div class="brand__name">${COMPANY.name}</div>
-      <div class="brand__phone">${COMPANY.phone}</div>
-    </header>
+    ${brandHeaderHtml()}
     <h1>${kindLabel}</h1>
     <div class="row"><span>العامل</span><strong>${escapeHtml(data.workerName)}</strong></div>
     <div class="row"><span>الفترة</span><strong>${periodLabel}</strong></div>
@@ -155,18 +225,159 @@ export function openPayrollReceipt(data: PayrollReceiptData): void {
       <div><div class="sign__line">توقيع المسؤول</div></div>
       <div><div class="sign__line">توقيع العامل</div></div>
     </div>
-  </article>
-  <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 200); };</script>
-</body>
-</html>`;
+  </article>`;
 
-  const win = window.open("", "_blank", "noopener,noreferrer,width=480,height=720");
-  if (!win) {
-    alert("تعذّر فتح نافذة الطباعة — اسمح بالنوافذ المنبثقة");
-    return;
-  }
-  win.document.write(html);
-  win.document.close();
+  openPrintWindow(`${kindLabel} — ${data.workerName}`, body);
+}
+
+export function openWorkerStatement(data: WorkerStatementData): void {
+  const { worker, periods, advances, payments, assignments, balance, taskBalance } = data;
+  const typeLabel = WORKER_TYPE_LABELS[worker.workerType];
+
+  const periodRows = periods
+    .map(
+      (p) => `<tr>
+        <td>${escapeHtml(formatSalaryPeriodLabel(p.month, p.year))}</td>
+        <td>${formatDA(p.monthlySalarySnapshot)}</td>
+        <td>${formatDA(p.netSalary)}</td>
+        <td>${formatDA(p.totalAdvances)}</td>
+        <td>${formatDA(p.totalPayments)}</td>
+        <td>${formatDA(p.remainingAmount)}</td>
+        <td>${escapeHtml(SALARY_STATUS_LABELS[p.status])}</td>
+      </tr>`,
+    )
+    .join("");
+
+  const advanceRows = advances
+    .slice(0, 40)
+    .map(
+      (a) => `<tr>
+        <td>${formatDate(a.date)}</td>
+        <td>${formatDA(a.amount)}</td>
+        <td>${escapeHtml(a.note || "—")}</td>
+      </tr>`,
+    )
+    .join("");
+
+  const paymentRows = payments
+    .slice(0, 40)
+    .map(
+      (p) => `<tr>
+        <td>${formatDate(p.date)}</td>
+        <td>${formatDA(p.amount)}</td>
+        <td>${escapeHtml(p.note || "—")}</td>
+      </tr>`,
+    )
+    .join("");
+
+  const assignmentRows = assignments
+    .map(
+      (a) => `<tr>
+        <td>${escapeHtml(a.projectLabel || a.projectId)}</td>
+        <td>${formatDA(a.agreedPrice)}</td>
+        <td>${escapeHtml(ASSIGNMENT_STATUS_LABELS[a.status])}</td>
+        <td>${a.startDate ? formatDate(a.startDate) : "—"}</td>
+        <td>${a.endDate ? formatDate(a.endDate) : "—"}</td>
+      </tr>`,
+    )
+    .join("");
+
+  const body = `
+  <article class="receipt">
+    ${brandHeaderHtml()}
+    <h1>كشف تفاصيل العامل</h1>
+    <div class="row"><span>الاسم</span><strong>${escapeHtml(worker.fullName)}</strong></div>
+    <div class="row"><span>النوع</span><strong>${escapeHtml(typeLabel)}</strong></div>
+    <div class="row"><span>الهاتف</span><strong dir="ltr">${escapeHtml(worker.phone || "—")}</strong></div>
+    ${
+      worker.workerType === "salaried"
+        ? `<div class="row"><span>المنصب</span><strong>${escapeHtml(worker.position || "—")}</strong></div>
+           <div class="row"><span>الراتب الشهري</span><strong>${formatDA(worker.monthlySalary ?? 0)}</strong></div>`
+        : `<div class="row"><span>التخصص</span><strong>${escapeHtml(worker.specialty || "—")}</strong></div>`
+    }
+    <div class="row"><span>الحالة</span><strong>${worker.isActive ? "نشط" : "معطل"}</strong></div>
+    ${
+      worker.notes
+        ? `<div class="row"><span>ملاحظات</span><strong>${escapeHtml(worker.notes)}</strong></div>`
+        : ""
+    }
+    <div class="row"><span>تاريخ الطباعة</span><strong>${formatDate(data.printedAt)}</strong></div>
+
+    <div class="row total"><span>إجمالي السلف</span><strong>${formatDA(balance.totalAdvances)}</strong></div>
+    <div class="row"><span>إجمالي المدفوع</span><strong>${formatDA(balance.totalPayments)}</strong></div>
+    <div class="row"><span>المتبقي الإجمالي</span><strong>${formatDA(balance.remainingBalance)}</strong></div>
+    ${
+      taskBalance
+        ? `<div class="row"><span>مشاريع مكتملة</span><strong>${taskBalance.completedProjectsCount}</strong></div>
+           <div class="row"><span>قيمة المشاريع المكتملة</span><strong>${formatDA(taskBalance.completedProjectsTotal)}</strong></div>`
+        : ""
+    }
+
+    ${
+      worker.workerType === "salaried" && periods.length
+        ? `<h2>فترات الراتب</h2>
+           <table>
+             <thead>
+               <tr>
+                 <th>الفترة</th>
+                 <th>الأساسي</th>
+                 <th>الصافي</th>
+                 <th>سلف</th>
+                 <th>مدفوع</th>
+                 <th>متبقي</th>
+                 <th>الحالة</th>
+               </tr>
+             </thead>
+             <tbody>${periodRows}</tbody>
+           </table>`
+        : ""
+    }
+
+    ${
+      advances.length
+        ? `<h2>السلف (${advances.length})</h2>
+           <table>
+             <thead><tr><th>التاريخ</th><th>المبلغ</th><th>ملاحظة</th></tr></thead>
+             <tbody>${advanceRows}</tbody>
+           </table>`
+        : ""
+    }
+
+    ${
+      payments.length
+        ? `<h2>المدفوعات (${payments.length})</h2>
+           <table>
+             <thead><tr><th>التاريخ</th><th>المبلغ</th><th>ملاحظة</th></tr></thead>
+             <tbody>${paymentRows}</tbody>
+           </table>`
+        : ""
+    }
+
+    ${
+      assignments.length
+        ? `<h2>التعيينات / المشاريع (${assignments.length})</h2>
+           <table>
+             <thead>
+               <tr>
+                 <th>المشروع</th>
+                 <th>السعر</th>
+                 <th>الحالة</th>
+                 <th>البداية</th>
+                 <th>النهاية</th>
+               </tr>
+             </thead>
+             <tbody>${assignmentRows}</tbody>
+           </table>`
+        : ""
+    }
+
+    <div class="sign">
+      <div><div class="sign__line">توقيع المسؤول</div></div>
+      <div><div class="sign__line">توقيع العامل</div></div>
+    </div>
+  </article>`;
+
+  openPrintWindow(`كشف العامل — ${worker.fullName}`, body, true);
 }
 
 function escapeHtml(value: string): string {

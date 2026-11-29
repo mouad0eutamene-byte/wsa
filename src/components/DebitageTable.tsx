@@ -55,7 +55,7 @@ export function DebitageTable({ sheet, className }: Props) {
       </div>
 
       <h3 className="debitage-table__heading">Panneaux</h3>
-      <div className="table-wrap">
+      <div className="table-wrap desktop-only">
         <table className="data-table">
           <thead>
             <tr>
@@ -83,11 +83,38 @@ export function DebitageTable({ sheet, className }: Props) {
           </tbody>
         </table>
       </div>
+      <ul className="list-cards mobile-only">
+        {sheet.panels.map((p, i) => (
+          <li key={`p-m-${i}`} className="list-card">
+            <div className="list-card__head">
+              <p className="list-card__title">{p.name}</p>
+              <span className="badge">×{p.qty}</span>
+            </div>
+            <dl className="list-card__grid">
+              <div>
+                <dt>L × l</dt>
+                <dd className="font-mono">
+                  {p.length_mm} × {p.width_mm}
+                </dd>
+              </div>
+              <div>
+                <dt>Ép</dt>
+                <dd className="font-mono">{p.thickness_mm}</dd>
+              </div>
+              <div>
+                <dt>Matériau</dt>
+                <dd>{p.material}</dd>
+              </div>
+            </dl>
+            {p.chant ? <p className="list-card__extra muted">Chant: {p.chant}</p> : null}
+          </li>
+        ))}
+      </ul>
 
       {sheet.profiles.length > 0 && (
         <>
           <h3 className="debitage-table__heading">Profilés aluminium</h3>
-          <div className="table-wrap">
+          <div className="table-wrap desktop-only">
             <table className="data-table">
               <thead>
                 <tr>
@@ -111,13 +138,34 @@ export function DebitageTable({ sheet, className }: Props) {
               </tbody>
             </table>
           </div>
+          <ul className="list-cards mobile-only">
+            {sheet.profiles.map((p, i) => (
+              <li key={`pr-m-${i}`} className="list-card">
+                <div className="list-card__head">
+                  <p className="list-card__title">{p.name}</p>
+                  <span className="badge">×{p.qty}</span>
+                </div>
+                <dl className="list-card__grid list-card__grid--2">
+                  <div>
+                    <dt>Longueur</dt>
+                    <dd className="font-mono">{p.length_mm} mm</dd>
+                  </div>
+                  <div>
+                    <dt>Profil</dt>
+                    <dd>{p.profile}</dd>
+                  </div>
+                </dl>
+                <p className="list-card__extra muted">{p.material}</p>
+              </li>
+            ))}
+          </ul>
         </>
       )}
 
       {sheet.hardware.length > 0 && (
         <>
           <h3 className="debitage-table__heading">Quincaillerie</h3>
-          <div className="table-wrap">
+          <div className="table-wrap desktop-only">
             <table className="data-table">
               <thead>
                 <tr>
@@ -137,6 +185,17 @@ export function DebitageTable({ sheet, className }: Props) {
               </tbody>
             </table>
           </div>
+          <ul className="list-cards mobile-only">
+            {sheet.hardware.map((h, i) => (
+              <li key={`h-m-${i}`} className="list-card">
+                <div className="list-card__head">
+                  <p className="list-card__title">{h.name}</p>
+                  <span className="badge">×{h.qty}</span>
+                </div>
+                {h.ref ? <p className="list-card__extra muted font-mono">Réf: {h.ref}</p> : null}
+              </li>
+            ))}
+          </ul>
         </>
       )}
     </div>

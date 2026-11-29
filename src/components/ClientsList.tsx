@@ -95,68 +95,131 @@ export function ClientsList() {
       </div>
 
       <section className="panel">
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>الزبون</th>
-                <th>النموذج</th>
-                <th>المجموع</th>
-                <th>المدفوع</th>
-                <th>المتبقي</th>
-                <th>تاريخ الطلب</th>
-                <th>تاريخ الإنهاء</th>
-                <th>العنوان</th>
-                <th>الهاتف</th>
-                <th>المرحلة</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.length === 0 && (
-                <tr>
-                  <td colSpan={11} className="empty-cell">
-                    لا يوجد زبائن. أضف طلباً للبدء.
-                  </td>
-                </tr>
-              )}
-              {filtered.map((o) => (
-                <tr key={o.id}>
-                  <td>
-                    <Link href={`/clients/${o.id}`} className="link-strong">
-                      {o.clientName}
-                    </Link>
-                  </td>
-                  <td>{MODEL_LABELS[o.model]}</td>
-                  <td className="font-mono">{formatDA(o.total)}</td>
-                  <td className="font-mono">{formatDA(paidAmount(o))}</td>
-                  <td className="font-mono">{formatDA(remainingAmount(o))}</td>
-                  <td>{formatDate(o.orderDate)}</td>
-                  <td>{formatDate(o.finishDate)}</td>
-                  <td>{o.address || "—"}</td>
-                  <td dir="ltr">{o.phone || "—"}</td>
-                  <td>
-                    <span className={`badge badge--${o.stage}`}>{STAGE_LABELS[o.stage]}</span>
-                  </td>
-                  <td className="row-actions">
-                    <Link href={`/factures/${o.id}`} className="btn btn--sm btn--ghost">
-                      فاتورة
-                    </Link>
-                    <button
-                      type="button"
-                      className="btn btn--sm btn--danger"
-                      onClick={() => {
-                        if (confirm(`حذف ${o.clientName}؟`)) deleteOrder(o.id);
-                      }}
-                    >
-                      حذف
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {filtered.length === 0 ? (
+          <p className="empty-cell">لا يوجد زبائن. أضف طلباً للبدء.</p>
+        ) : (
+          <>
+            <div className="table-wrap desktop-only">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>الزبون</th>
+                    <th>النموذج</th>
+                    <th>المجموع</th>
+                    <th>المدفوع</th>
+                    <th>المتبقي</th>
+                    <th>تاريخ الطلب</th>
+                    <th>تاريخ الإنهاء</th>
+                    <th>العنوان</th>
+                    <th>الهاتف</th>
+                    <th>المرحلة</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((o) => (
+                    <tr key={o.id}>
+                      <td>
+                        <Link href={`/clients/${o.id}`} className="link-strong">
+                          {o.clientName}
+                        </Link>
+                      </td>
+                      <td>{MODEL_LABELS[o.model]}</td>
+                      <td className="font-mono">{formatDA(o.total)}</td>
+                      <td className="font-mono">{formatDA(paidAmount(o))}</td>
+                      <td className="font-mono">{formatDA(remainingAmount(o))}</td>
+                      <td>{formatDate(o.orderDate)}</td>
+                      <td>{formatDate(o.finishDate)}</td>
+                      <td>{o.address || "—"}</td>
+                      <td dir="ltr">{o.phone || "—"}</td>
+                      <td>
+                        <span className={`badge badge--${o.stage}`}>{STAGE_LABELS[o.stage]}</span>
+                      </td>
+                      <td className="row-actions">
+                        <Link href={`/factures/${o.id}`} className="btn btn--sm btn--ghost">
+                          فاتورة
+                        </Link>
+                        <button
+                          type="button"
+                          className="btn btn--sm btn--danger"
+                          onClick={() => {
+                            if (confirm(`حذف ${o.clientName}؟`)) deleteOrder(o.id);
+                          }}
+                        >
+                          حذف
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <ul className="list-cards mobile-only">
+              {filtered.map((o) => {
+                const remaining = remainingAmount(o);
+                return (
+                  <li key={o.id} className="list-card">
+                    <div className="list-card__head">
+                      <div>
+                        <Link href={`/clients/${o.id}`} className="list-card__title">
+                          {o.clientName}
+                        </Link>
+                        <p className="list-card__meta muted">
+                          {MODEL_LABELS[o.model]} · {formatDate(o.orderDate)}
+                        </p>
+                      </div>
+                      <span className={`badge badge--${o.stage}`}>{STAGE_LABELS[o.stage]}</span>
+                    </div>
+
+                    <dl className="list-card__grid">
+                      <div>
+                        <dt>المجموع</dt>
+                        <dd className="font-mono">{formatDA(o.total)}</dd>
+                      </div>
+                      <div>
+                        <dt>مدفوع</dt>
+                        <dd className="font-mono">{formatDA(paidAmount(o))}</dd>
+                      </div>
+                      <div>
+                        <dt>متبقي</dt>
+                        <dd className={`font-mono ${remaining > 0 ? "text-warn" : "text-ok"}`}>
+                          {formatDA(remaining)}
+                        </dd>
+                      </div>
+                    </dl>
+
+                    {(o.phone || o.address) && (
+                      <p className="list-card__extra muted">
+                        {o.phone ? <span dir="ltr">{o.phone}</span> : null}
+                        {o.phone && o.address ? " · " : null}
+                        {o.address || null}
+                      </p>
+                    )}
+
+                    <div className="list-card__actions">
+                      <Link href={`/factures/${o.id}`} className="btn btn--sm btn--ghost">
+                        فاتورة
+                      </Link>
+                      <Link href={`/clients/${o.id}`} className="btn btn--sm btn--primary">
+                        فتح
+                      </Link>
+                      <button
+                        type="button"
+                        className="btn btn--sm btn--danger"
+                        onClick={() => {
+                          if (confirm(`حذف ${o.clientName}؟`)) deleteOrder(o.id);
+                        }}
+                      >
+                        حذف
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
       </section>
 
       <ClientForm

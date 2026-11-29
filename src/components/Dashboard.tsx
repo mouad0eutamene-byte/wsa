@@ -79,38 +79,77 @@ export function Dashboard() {
             عرض الكل
           </Link>
         </div>
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>الزبون</th>
-                <th>النموذج</th>
-                <th>المجموع</th>
-                <th>المتبقي</th>
-                <th>المرحلة</th>
-                <th>التاريخ</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recent.map((o) => (
-                <tr key={o.id}>
-                  <td>
-                    <Link href={`/clients/${o.id}`} className="link-strong">
-                      {o.clientName}
-                    </Link>
-                  </td>
-                  <td>{MODEL_LABELS[o.model]}</td>
-                  <td className="font-mono">{formatDA(o.total)}</td>
-                  <td className="font-mono">{formatDA(remainingAmount(o))}</td>
-                  <td>
-                    <span className={`badge badge--${o.stage}`}>{STAGE_LABELS[o.stage]}</span>
-                  </td>
-                  <td>{formatDate(o.orderDate)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {recent.length === 0 ? (
+          <p className="empty-cell">لا توجد طلبات بعد.</p>
+        ) : (
+          <>
+            <div className="table-wrap desktop-only">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>الزبون</th>
+                    <th>النموذج</th>
+                    <th>المجموع</th>
+                    <th>المتبقي</th>
+                    <th>المرحلة</th>
+                    <th>التاريخ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recent.map((o) => (
+                    <tr key={o.id}>
+                      <td>
+                        <Link href={`/clients/${o.id}`} className="link-strong">
+                          {o.clientName}
+                        </Link>
+                      </td>
+                      <td>{MODEL_LABELS[o.model]}</td>
+                      <td className="font-mono">{formatDA(o.total)}</td>
+                      <td className="font-mono">{formatDA(remainingAmount(o))}</td>
+                      <td>
+                        <span className={`badge badge--${o.stage}`}>{STAGE_LABELS[o.stage]}</span>
+                      </td>
+                      <td>{formatDate(o.orderDate)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <ul className="list-cards mobile-only">
+              {recent.map((o) => {
+                const remaining = remainingAmount(o);
+                return (
+                  <li key={o.id} className="list-card">
+                    <div className="list-card__head">
+                      <div>
+                        <Link href={`/clients/${o.id}`} className="list-card__title">
+                          {o.clientName}
+                        </Link>
+                        <p className="list-card__meta muted">
+                          {MODEL_LABELS[o.model]} · {formatDate(o.orderDate)}
+                        </p>
+                      </div>
+                      <span className={`badge badge--${o.stage}`}>{STAGE_LABELS[o.stage]}</span>
+                    </div>
+                    <dl className="list-card__grid list-card__grid--2">
+                      <div>
+                        <dt>المجموع</dt>
+                        <dd className="font-mono">{formatDA(o.total)}</dd>
+                      </div>
+                      <div>
+                        <dt>متبقي</dt>
+                        <dd className={`font-mono ${remaining > 0 ? "text-warn" : "text-ok"}`}>
+                          {formatDA(remaining)}
+                        </dd>
+                      </div>
+                    </dl>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
       </section>
 
       <section className="panel">

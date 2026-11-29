@@ -2,19 +2,20 @@
 
 import { useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { COMPANY } from "@/lib/constants";
 import { exportOrdersToExcel } from "@/lib/export-excel";
 import { useApp } from "@/context/AppContext";
+import { useCompany } from "@/context/CompanyContext";
 import { BrandLogo } from "./BrandLogo";
 import { NavLinks } from "./NavLinks";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { orders, ready } = useApp();
+  const { company } = useCompany();
   const [menuOpen, setMenuOpen] = useState(false);
 
   if (pathname === "/login") {
-    return <div className="main__content">{children}</div>;
+    return <div className="login-shell">{children}</div>;
   }
 
   function exportExcel() {
@@ -30,13 +31,17 @@ export function AppShell({ children }: { children: ReactNode }) {
             type="button"
             className="menu-toggle"
             aria-label="فتح القائمة"
+            aria-expanded={menuOpen}
             onClick={() => setMenuOpen(true)}
           >
             <span />
             <span />
             <span />
           </button>
-          <p className="topbar__title">إدارة الورشة</p>
+          <div className="topbar__brand">
+            <BrandLogo size="sm" />
+            <p className="topbar__title">إدارة الورشة</p>
+          </div>
           <button type="button" className="btn btn--accent btn--sm" onClick={exportExcel}>
             Excel
           </button>
@@ -48,7 +53,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="brand brand--stacked">
           <BrandLogo size="lg" />
           <div>
-            <p className="brand__tag">{COMPANY.tagline}</p>
+            <p className="brand__tag">{company.tagline}</p>
+            {company.address ? (
+              <p className="brand__tag" style={{ marginTop: "0.25rem", opacity: 0.85 }}>
+                {company.address}
+              </p>
+            ) : null}
           </div>
         </div>
 
@@ -63,8 +73,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               تسجيل الخروج
             </button>
           </form>
-          <a className="sidebar__phone" href={`tel:${COMPANY.phone}`}>
-            {COMPANY.phone}
+          <a className="sidebar__phone" href={`tel:${company.phone}`}>
+            {company.phone}
           </a>
         </div>
       </aside>

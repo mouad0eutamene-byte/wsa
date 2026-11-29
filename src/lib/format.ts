@@ -1,10 +1,10 @@
-import { COMPANY } from "./constants";
+import { getCompany } from "./platform/company";
 
 export function formatDA(amount: number): string {
   const formatted = new Intl.NumberFormat("ar-DZ", {
     maximumFractionDigits: 0,
   }).format(amount);
-  return `${formatted} ${COMPANY.currency}`;
+  return `${formatted} ${getCompany().currency}`;
 }
 
 export function formatDate(iso: string): string {

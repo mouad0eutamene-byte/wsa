@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Cairo, IBM_Plex_Mono } from "next/font/google";
 import { Suspense } from "react";
 import { AppProvider } from "@/context/AppContext";
+import { CompanyProvider } from "@/context/CompanyContext";
 import { AppShell } from "@/components/AppShell";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
@@ -60,11 +61,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full">
         <ServiceWorkerRegister />
         <OfflineBanner />
-        <AppProvider>
-          <Suspense fallback={<p className="muted" style={{ padding: "2rem" }}>جاري التحميل…</p>}>
-            <AppShell>{children}</AppShell>
-          </Suspense>
-        </AppProvider>
+        <CompanyProvider>
+          <AppProvider>
+            <Suspense fallback={<p className="muted" style={{ padding: "2rem" }}>جاري التحميل…</p>}>
+              <AppShell>{children}</AppShell>
+            </Suspense>
+          </AppProvider>
+        </CompanyProvider>
       </body>
     </html>
   );

@@ -4,19 +4,24 @@ import { sessionCookieName, verifySessionToken } from "@/lib/auth";
 
 const PUBLIC_PATHS = new Set(["/login"]);
 
-function isStaticPath(pathname: string) {
-  return (
+function isPublicPath(pathname: string, method: string) {
+  if (
     pathname.startsWith("/_next/") ||
     pathname.startsWith("/api/auth/") ||
     pathname === "/favicon.ico" ||
     pathname === "/manifest.webmanifest"
-  );
+  ) {
+    return true;
+  }
+  // Public branding for login / shell bootstrap (no secrets in response).
+  if (pathname === "/api/platform-settings" && method === "GET") return true;
+  return false;
 }
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
-  if (isStaticPath(pathname)) return NextResponse.next();
+  if (isPublicPath(pathname, request.method)) return NextResponse.next();
 
   const rawToken = request.cookies.get(sessionCookieName())?.value;
   const email = rawToken ? await verifySessionToken(rawToken) : null;

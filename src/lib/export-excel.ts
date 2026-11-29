@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx";
-import { MODEL_LABELS, STAGE_LABELS, COMPANY } from "./constants";
+import { MODEL_LABELS, STAGE_LABELS } from "./constants";
 import { formatDate } from "./format";
+import { getCompany } from "./platform/company";
 import { paidAmount, remainingAmount, type ClientOrder } from "./types";
 
 export function exportOrdersToExcel(orders: ClientOrder[]): void {
@@ -36,5 +37,8 @@ export function exportOrdersToExcel(orders: ClientOrder[]): void {
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, sheet, "الزبائن");
   const stamp = new Date().toISOString().slice(0, 10);
-  XLSX.writeFile(book, `${COMPANY.shortName.replace(/\s+/g, "_")}_Clients_${stamp}.xlsx`);
+  XLSX.writeFile(
+    book,
+    `${getCompany().shortName.replace(/\s+/g, "_")}_Clients_${stamp}.xlsx`,
+  );
 }

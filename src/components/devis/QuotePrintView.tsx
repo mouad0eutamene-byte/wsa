@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { COMPANY } from "@/lib/constants";
 import { formatDA, formatDate, todayISO } from "@/lib/format";
 import { getQuote } from "@/lib/devis/repository";
+import { getPlatformCompany } from "@/lib/platform/repository";
+import { setCompany } from "@/lib/platform/company";
 import { BrandLogo } from "@/components/BrandLogo";
 import { OpeningDrawing } from "./OpeningDrawing";
 import { PrintButton } from "./PrintButton";
@@ -14,7 +15,8 @@ function drawingVariant(productKey: string): "simple" | "sliding" | "door" | "ve
 }
 
 export async function QuotePrintView({ id }: { id: string }) {
-  const quote = await getQuote(id);
+  const [quote, company] = await Promise.all([getQuote(id), getPlatformCompany()]);
+  setCompany(company);
 
   if (!quote) {
     return (
@@ -52,9 +54,10 @@ export async function QuotePrintView({ id }: { id: string }) {
           <div className="invoice__brand">
             <BrandLogo size="lg" />
             <div>
-              <p>{COMPANY.tagline}</p>
+              <p>{company.tagline}</p>
+              {company.address ? <p>{company.address}</p> : null}
               <p>
-                هاتف <span dir="ltr">{COMPANY.phone}</span>
+                هاتف <span dir="ltr">{company.phone}</span>
               </p>
             </div>
           </div>
@@ -167,10 +170,10 @@ export async function QuotePrintView({ id }: { id: string }) {
 
         <footer className="invoice__footer">
           <p>
-            شكراً لثقتكم. لأي استفسار: <span dir="ltr">{COMPANY.phone}</span>
+            شكراً لثقتكم. لأي استفسار: <span dir="ltr">{company.phone}</span>
           </p>
           <p className="invoice__stamp">
-            {COMPANY.acronym} — {COMPANY.name}
+            {company.acronym} — {company.name}
           </p>
         </footer>
       </article>

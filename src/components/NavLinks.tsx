@@ -11,6 +11,7 @@ const NAV = [
   { href: "/atelier", label: "الورشة", icon: "▣" },
   { href: "/devis", label: "الديفي", icon: "✦" },
   { href: "/factures", label: "الفواتير", icon: "☰" },
+  { href: "/settings", label: "الإعدادات", icon: "⚙" },
 ];
 
 export function NavLinks({ onNavigate }: { onNavigate?: () => void }) {

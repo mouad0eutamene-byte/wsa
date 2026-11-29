@@ -308,7 +308,7 @@ export function ProjectWorkerAssignment({ projectId, projectLabel }: Props) {
           <div className="panel__head" style={{ marginTop: "1.25rem" }}>
             <h3>سجل التعيينات السابق</h3>
           </div>
-          <div className="table-wrap">
+          <div className="table-wrap desktop-only">
             <table className="data-table">
               <thead>
                 <tr>
@@ -338,6 +338,29 @@ export function ProjectWorkerAssignment({ projectId, projectLabel }: Props) {
               </tbody>
             </table>
           </div>
+
+          <ul className="list-cards mobile-only">
+            {history.map((a) => (
+              <li key={a.id} className="list-card">
+                <div className="list-card__head">
+                  <div>
+                    <Link href={`/workers/${a.workerId}`} className="list-card__title">
+                      {a.workerName ?? a.workerId}
+                    </Link>
+                    <p className="list-card__meta muted">
+                      {ASSIGNMENT_STATUS_LABELS[a.status]}
+                    </p>
+                  </div>
+                  <span className="font-mono">{formatDA(a.agreedPrice)}</span>
+                </div>
+                <p className="list-card__extra muted">
+                  {a.startDate ? formatDate(a.startDate) : "—"}
+                  {" → "}
+                  {a.endDate ? formatDate(a.endDate) : "—"}
+                </p>
+              </li>
+            ))}
+          </ul>
         </>
       )}
     </section>

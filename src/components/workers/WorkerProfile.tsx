@@ -14,7 +14,7 @@ import {
   SALARY_STATUS_LABELS,
   WORKER_TYPE_LABELS,
 } from "@/lib/workers/labels";
-import { openPayrollReceipt } from "@/lib/workers/receipt";
+import { openPayrollReceipt, openWorkerStatement } from "@/lib/workers/receipt";
 import type {
   SalaryAdjustment,
   SalaryAdjustmentKind,
@@ -400,6 +400,19 @@ export function WorkerProfile({ id }: { id: string }) {
     });
   }
 
+  function printStatement() {
+    openWorkerStatement({
+      worker,
+      periods,
+      advances,
+      payments,
+      assignments,
+      balance,
+      taskBalance,
+      printedAt: todayISO(),
+    });
+  }
+
   function fillPayRemaining() {
     if (!selectedPeriod || selectedPeriod.remainingAmount <= 0) return;
     setPayAmount(String(selectedPeriod.remainingAmount));
@@ -436,6 +449,9 @@ export function WorkerProfile({ id }: { id: string }) {
           )}
         </div>
         <div className="page__actions">
+          <button type="button" className="btn btn--primary" onClick={printStatement}>
+            طباعة كشف
+          </button>
           <button type="button" className="btn btn--ghost" onClick={() => setEditOpen(true)}>
             تعديل
           </button>
@@ -716,54 +732,115 @@ export function WorkerProfile({ id }: { id: string }) {
               </div>
             )}
 
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>الفترة</th>
-                    <th>الأساسي</th>
-                    <th>مكافآت/خصومات</th>
-                    <th>الصافي</th>
-                    <th>سلف</th>
-                    <th>مدفوع</th>
-                    <th>متبقي</th>
-                    <th>الحالة</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {periods.length === 0 && (
-                    <tr>
-                      <td colSpan={9} className="muted">
-                        لا توجد فترات بعد.
-                      </td>
-                    </tr>
-                  )}
+            {periods.length === 0 ? (
+              <p className="muted">لا توجد فترات بعد.</p>
+            ) : (
+              <>
+                <div className="table-wrap desktop-only">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>الفترة</th>
+                        <th>الأساسي</th>
+                        <th>مكافآت/خصومات</th>
+                        <th>الصافي</th>
+                        <th>سلف</th>
+                        <th>مدفوع</th>
+                        <th>متبقي</th>
+                        <th>الحالة</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {periods.map((p) => {
+                        const adjNet = p.totalBonuses - p.totalDeductions;
+                        return (
+                          <tr
+                            key={p.id}
+                            className={selectedPeriodId === p.id ? "is-selected" : undefined}
+                            onClick={() => setSelectedPeriodId(p.id)}
+                            style={{ cursor: "pointer" }}
+                          >
+                            <td>{formatSalaryPeriodLabel(p.month, p.year)}</td>
+                            <td className="font-mono">{formatDA(p.monthlySalarySnapshot)}</td>
+                            <td className="font-mono">
+                              {adjNet === 0
+                                ? "—"
+                                : `${adjNet > 0 ? "+" : ""}${formatDA(adjNet)}`}
+                            </td>
+                            <td className="font-mono">{formatDA(p.netSalary)}</td>
+                            <td className="font-mono">{formatDA(p.totalAdvances)}</td>
+                            <td className="font-mono">{formatDA(p.totalPayments)}</td>
+                            <td className="font-mono">{formatDA(p.remainingAmount)}</td>
+                            <td>{SALARY_STATUS_LABELS[p.status]}</td>
+                            <td>
+                              <button
+                                type="button"
+                                className="btn btn--ghost"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  printPeriod(p);
+                                }}
+                              >
+                                طباعة وصل
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <ul className="list-cards mobile-only">
                   {periods.map((p) => {
                     const adjNet = p.totalBonuses - p.totalDeductions;
+                    const selected = selectedPeriodId === p.id;
                     return (
-                      <tr
+                      <li
                         key={p.id}
-                        className={selectedPeriodId === p.id ? "is-selected" : undefined}
+                        className={`list-card list-card--selectable ${selected ? "is-selected" : ""}`}
                         onClick={() => setSelectedPeriodId(p.id)}
-                        style={{ cursor: "pointer" }}
                       >
-                        <td>{formatSalaryPeriodLabel(p.month, p.year)}</td>
-                        <td className="font-mono">{formatDA(p.monthlySalarySnapshot)}</td>
-                        <td className="font-mono">
-                          {adjNet === 0
-                            ? "—"
-                            : `${adjNet > 0 ? "+" : ""}${formatDA(adjNet)}`}
-                        </td>
-                        <td className="font-mono">{formatDA(p.netSalary)}</td>
-                        <td className="font-mono">{formatDA(p.totalAdvances)}</td>
-                        <td className="font-mono">{formatDA(p.totalPayments)}</td>
-                        <td className="font-mono">{formatDA(p.remainingAmount)}</td>
-                        <td>{SALARY_STATUS_LABELS[p.status]}</td>
-                        <td>
+                        <div className="list-card__head">
+                          <div>
+                            <p className="list-card__title">
+                              {formatSalaryPeriodLabel(p.month, p.year)}
+                            </p>
+                            <p className="list-card__meta muted">
+                              {SALARY_STATUS_LABELS[p.status]}
+                            </p>
+                          </div>
+                          <span
+                            className={`font-mono ${p.remainingAmount > 0 ? "text-warn" : "text-ok"}`}
+                          >
+                            {formatDA(p.remainingAmount)}
+                          </span>
+                        </div>
+                        <dl className="list-card__grid">
+                          <div>
+                            <dt>الصافي</dt>
+                            <dd className="font-mono">{formatDA(p.netSalary)}</dd>
+                          </div>
+                          <div>
+                            <dt>سلف</dt>
+                            <dd className="font-mono">{formatDA(p.totalAdvances)}</dd>
+                          </div>
+                          <div>
+                            <dt>مدفوع</dt>
+                            <dd className="font-mono">{formatDA(p.totalPayments)}</dd>
+                          </div>
+                        </dl>
+                        {adjNet !== 0 && (
+                          <p className="list-card__extra muted">
+                            تعديلات: {adjNet > 0 ? "+" : ""}
+                            {formatDA(adjNet)}
+                          </p>
+                        )}
+                        <div className="list-card__actions">
                           <button
                             type="button"
-                            className="btn btn--ghost"
+                            className="btn btn--sm btn--ghost"
                             onClick={(e) => {
                               e.stopPropagation();
                               printPeriod(p);
@@ -771,13 +848,13 @@ export function WorkerProfile({ id }: { id: string }) {
                           >
                             طباعة وصل
                           </button>
-                        </td>
-                      </tr>
+                        </div>
+                      </li>
                     );
                   })}
-                </tbody>
-              </table>
-            </div>
+                </ul>
+              </>
+            )}
             {selectedPeriod && (
               <p className="muted" style={{ marginTop: "0.75rem" }}>
                 الفترة المحددة:{" "}
@@ -795,43 +872,66 @@ export function WorkerProfile({ id }: { id: string }) {
           <div className="panel__head">
             <h2>مشاريع المطابخ المعيّنة</h2>
           </div>
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>المشروع</th>
-                  <th>السعر المتفق</th>
-                  <th>الحالة</th>
-                  <th>البداية</th>
-                  <th>النهاية</th>
-                  <th>حالي؟</th>
-                </tr>
-              </thead>
-              <tbody>
-                {assignments.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="muted">
-                      لا توجد تعيينات.
-                    </td>
-                  </tr>
-                )}
+          {assignments.length === 0 ? (
+            <p className="muted">لا توجد تعيينات.</p>
+          ) : (
+            <>
+              <div className="table-wrap desktop-only">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>المشروع</th>
+                      <th>السعر المتفق</th>
+                      <th>الحالة</th>
+                      <th>البداية</th>
+                      <th>النهاية</th>
+                      <th>حالي؟</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {assignments.map((a) => (
+                      <tr key={a.id}>
+                        <td>
+                          <Link href={`/clients/${a.projectId}`} className="link">
+                            {a.projectLabel || a.projectId}
+                          </Link>
+                        </td>
+                        <td className="font-mono">{formatDA(a.agreedPrice)}</td>
+                        <td>{ASSIGNMENT_STATUS_LABELS[a.status]}</td>
+                        <td>{a.startDate ? formatDate(a.startDate) : "—"}</td>
+                        <td>{a.endDate ? formatDate(a.endDate) : "—"}</td>
+                        <td>{a.isCurrent ? "نعم" : "سابق"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <ul className="list-cards mobile-only">
                 {assignments.map((a) => (
-                  <tr key={a.id}>
-                    <td>
-                      <Link href={`/clients/${a.projectId}`} className="link">
-                        {a.projectLabel || a.projectId}
-                      </Link>
-                    </td>
-                    <td className="font-mono">{formatDA(a.agreedPrice)}</td>
-                    <td>{ASSIGNMENT_STATUS_LABELS[a.status]}</td>
-                    <td>{a.startDate ? formatDate(a.startDate) : "—"}</td>
-                    <td>{a.endDate ? formatDate(a.endDate) : "—"}</td>
-                    <td>{a.isCurrent ? "نعم" : "سابق"}</td>
-                  </tr>
+                  <li key={a.id} className="list-card">
+                    <div className="list-card__head">
+                      <div>
+                        <Link href={`/clients/${a.projectId}`} className="list-card__title">
+                          {a.projectLabel || a.projectId}
+                        </Link>
+                        <p className="list-card__meta muted">
+                          {ASSIGNMENT_STATUS_LABELS[a.status]}
+                          {a.isCurrent ? " · حالي" : " · سابق"}
+                        </p>
+                      </div>
+                      <span className="font-mono">{formatDA(a.agreedPrice)}</span>
+                    </div>
+                    <p className="list-card__extra muted">
+                      {a.startDate ? formatDate(a.startDate) : "—"}
+                      {" → "}
+                      {a.endDate ? formatDate(a.endDate) : "—"}
+                    </p>
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </ul>
+            </>
+          )}
         </section>
       )}
 

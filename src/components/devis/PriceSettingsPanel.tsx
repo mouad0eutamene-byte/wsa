@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { DevisPriceSettings, GlassCategory } from "@/lib/devis/types";
 
@@ -103,6 +104,12 @@ export function PriceSettingsPanel() {
         <div>
           <p className="eyebrow">الديفي</p>
           <h1 className="page__title">أسعار الورشة</h1>
+          <p className="muted" style={{ marginTop: "0.35rem" }}>
+            لتعديل اسم الشركة والعنوان وكلمة المرور:{" "}
+            <Link className="link" href="/settings">
+              إعدادات المنصة
+            </Link>
+          </p>
         </div>
         <button type="button" className="btn btn--primary" onClick={savePrices} disabled={saving}>
           {saving ? "جاري الحفظ…" : "حفظ الأسعار"}

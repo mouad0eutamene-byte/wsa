@@ -5,6 +5,7 @@ import {
   getAuthConfig,
   sessionCookieName,
   sessionTtlSeconds,
+  verifyAdminCredentials,
 } from "@/lib/auth";
 
 export async function POST(request: Request) {
@@ -13,14 +14,14 @@ export async function POST(request: Request) {
   const password = String(form.get("password") ?? "");
   const nextPath = String(form.get("next") ?? "/");
 
-  let config: { email: string; password: string };
   try {
-    config = getAuthConfig();
+    getAuthConfig();
   } catch {
     return NextResponse.redirect(new URL("/login?error=config", request.url));
   }
 
-  if (email !== config.email || password !== config.password) {
+  const ok = await verifyAdminCredentials(email, password);
+  if (!ok) {
     return NextResponse.redirect(new URL("/login?error=credentials", request.url));
   }
 

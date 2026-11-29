@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/context/AppContext";
-import { COMPANY } from "@/lib/constants";
+import { useCompany } from "@/context/CompanyContext";
 import { formatDA, todayISO, formatDate } from "@/lib/format";
 import { PRODUCTS, productByKey, type CatalogProduct } from "@/lib/devis/catalog";
 import {
@@ -85,6 +85,7 @@ function displayText(value: string | undefined | null): string {
 export function DevisWorkspace({ quoteId }: { quoteId?: string }) {
   const router = useRouter();
   const { orders, updateOrder } = useApp();
+  const { company } = useCompany();
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [prices, setPrices] = useState<DevisPriceSettings | null>(null);
   const [glass, setGlass] = useState<GlassCategory[]>([]);
@@ -935,10 +936,15 @@ export function DevisWorkspace({ quoteId }: { quoteId?: string }) {
           <article className="devis-paper">
             <header className="devis-paper__header">
               <div>
-                <p className="devis-paper__brand">{COMPANY.acronym}</p>
+                <p className="devis-paper__brand">{company.acronym}</p>
                 <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
-                  {COMPANY.name}
+                  {company.name}
                 </p>
+                {company.address ? (
+                  <p className="muted" style={{ margin: "0.15rem 0 0", fontSize: "0.78rem" }}>
+                    {company.address}
+                  </p>
+                ) : null}
               </div>
               <div className="devis-paper__meta">
                 <p className="devis-paper__label">Devis</p>
