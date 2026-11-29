@@ -40,6 +40,11 @@ export function InvoiceView({ id }: { id: string }) {
           <h1 className="page__title">فاتورة</h1>
         </div>
         <div className="page__actions">
+          {order.linkedQuoteIds?.[0] && (
+            <Link href={`/devis/${order.linkedQuoteIds[0]}/print`} className="btn btn--ghost">
+              الديفي
+            </Link>
+          )}
           <Link href={`/clients/${order.id}`} className="btn btn--ghost">
             بطاقة الزبون
           </Link>

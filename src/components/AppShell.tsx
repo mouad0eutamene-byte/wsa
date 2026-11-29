@@ -1,15 +1,21 @@
 "use client";
 
-import { Suspense, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { COMPANY } from "@/lib/constants";
 import { exportOrdersToExcel } from "@/lib/export-excel";
 import { useApp } from "@/context/AppContext";
 import { BrandLogo } from "./BrandLogo";
-import { NavLinks, NavLinksFallback } from "./NavLinks";
+import { NavLinks } from "./NavLinks";
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
   const { orders, ready } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
+
+  if (pathname === "/login") {
+    return <div className="main__content">{children}</div>;
+  }
 
   function exportExcel() {
     if (!ready || orders.length === 0) return;
@@ -46,14 +52,17 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
 
-        <Suspense fallback={<NavLinksFallback />}>
-          <NavLinks onNavigate={() => setMenuOpen(false)} />
-        </Suspense>
+        <NavLinks onNavigate={() => setMenuOpen(false)} />
 
         <div className="sidebar__foot">
           <button type="button" className="btn btn--ghost btn--block" onClick={exportExcel}>
             تصدير Excel
           </button>
+          <form method="post" action="/api/auth/logout">
+            <button type="submit" className="btn btn--ghost btn--block">
+              تسجيل الخروج
+            </button>
+          </form>
           <a className="sidebar__phone" href={`tel:${COMPANY.phone}`}>
             {COMPANY.phone}
           </a>

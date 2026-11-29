@@ -8,6 +8,7 @@ import { formatDA, formatDate, todayISO } from "@/lib/format";
 import { paidAmount, remainingAmount, type ProjectModel, type WorkStage } from "@/lib/types";
 import { ProgressRail } from "./ProgressRail";
 import { KitchenDesigner } from "./KitchenDesigner";
+import { ProjectWorkerAssignment } from "./workers/ProjectWorkerAssignment";
 
 export function ClientDetail({ id }: { id: string }) {
   const { orders, ready, updateOrder, setStage, addPayment, removePayment, deleteOrder } =
@@ -44,6 +45,11 @@ export function ClientDetail({ id }: { id: string }) {
           <h1 className="page__title">{order.clientName}</h1>
         </div>
         <div className="page__actions">
+          {order.linkedQuoteIds?.[0] && (
+            <Link href={`/devis/${order.linkedQuoteIds[0]}`} className="btn btn--ghost">
+              عرض الديفي
+            </Link>
+          )}
           <Link href={`/factures/${order.id}`} className="btn btn--accent">
             إنشاء فاتورة
           </Link>
@@ -242,6 +248,13 @@ export function ClientDetail({ id }: { id: string }) {
         </section>
       </div>
 
+      {order.model === "cuisine" && (
+        <ProjectWorkerAssignment
+          projectId={order.id}
+          projectLabel={`${order.clientName} — ${order.invoiceNumber}`}
+        />
+      )}
+
       {(order.model === "cuisine" || order.model === "placard") && (
         <KitchenDesigner
           orderId={order.id}
@@ -250,14 +263,27 @@ export function ClientDetail({ id }: { id: string }) {
               order.model === "placard" ? "dressing" : "cuisine",
             ...order.kitchenConfig,
           }}
-          initialPreviewUrl={order.kitchenPreviewUrl}
-          initialJobId={order.kitchenJobId}
-          initialDebitageUrl={order.kitchenDebitageUrl}
+          initialLayout={order.kitchenLayout}
           initialDebitage={order.kitchenDebitage}
-          initialGuideUrl={order.kitchenGuideUrl}
-          initialRenderUrl={order.kitchenRenderUrl}
           onSaved={(patch) => updateOrder(order.id, patch)}
         />
+      )}
+
+      {!!order.linkedQuoteIds?.length && (
+        <section className="panel">
+          <div className="panel__head">
+            <h2>الديفي المرتبط</h2>
+          </div>
+          <ul>
+            {order.linkedQuoteIds.map((quoteId) => (
+              <li key={quoteId}>
+                <Link href={`/devis/${quoteId}`} className="link-strong">
+                  {quoteId}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   );

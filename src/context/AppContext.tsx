@@ -7,6 +7,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { loadData, saveData } from "@/lib/storage";
@@ -48,15 +49,21 @@ type AppContextValue = {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
+function subscribeNoop() {
+  return () => {};
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
-  // Deterministic seed for SSR + first client paint (avoids empty "loading forever").
+  // false on server + during hydration, true after mount — keeps first paint matched.
+  const hydrated = useSyncExternalStore(subscribeNoop, () => true, () => false);
   const [data, setData] = useState<AppData>(() => createSeedData());
-  const [hydrated, setHydrated] = useState(false);
+  const [storeReady, setStoreReady] = useState(false);
 
   useEffect(() => {
+    if (!hydrated) return;
     setData(loadData());
-    setHydrated(true);
-  }, []);
+    setStoreReady(true);
+  }, [hydrated]);
 
   const persist = useCallback((next: AppData) => {
     setData(next);
@@ -195,7 +202,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AppContextValue>(
     () => ({
-      ready: true,
+      // Keep SSR and the first client paint identical (loading), then reveal
+      // localStorage data after mount to avoid hydration mismatches.
+      ready: hydrated && storeReady,
       orders: data.orders,
       addOrder,
       updateOrder,
@@ -206,8 +215,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       resetDemo,
     }),
     [
-      data,
+      data.orders,
       hydrated,
+      storeReady,
       addOrder,
       updateOrder,
       deleteOrder,

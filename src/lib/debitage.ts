@@ -1,4 +1,4 @@
-/** Fiche de débit types (aligned with houdini-worker/debitage.py). */
+/** Fiche de débit types (panels / profiles / hardware). */
 
 import type { SystemType } from "./kitchen";
 

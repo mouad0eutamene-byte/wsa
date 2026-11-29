@@ -1,5 +1,5 @@
-/* WSA offline service worker — caches shell + assets for workshop use without internet */
-const CACHE = "wsa-offline-v1";
+/* WSA offline service worker — shell only; never cache Next/Turbopack chunks */
+const CACHE = "wsa-offline-v2";
 const PRECACHE = [
   "/",
   "/clients",
@@ -37,11 +37,15 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+function isNextRuntime(url) {
+  // Turbopack / webpack / HMR must always hit the network.
+  return url.pathname.startsWith("/_next/");
+}
+
 function isStaticAsset(url) {
   return (
-    url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/_next/image") ||
-    /\.(?:js|css|woff2?|png|jpg|jpeg|svg|ico|webp)$/i.test(url.pathname)
+    /\.(?:woff2?|png|jpg|jpeg|svg|ico|webp)$/i.test(url.pathname)
   );
 }
 
@@ -57,13 +61,14 @@ self.addEventListener("fetch", (event) => {
   }
   if (url.origin !== self.location.origin) return;
 
-  // App documents & RSC navigations: network first, cache fallback
+  // Never intercept Next runtime / Turbopack chunks (stale SW caused offline.js errors).
+  if (isNextRuntime(url)) return;
+
   if (request.mode === "navigate" || request.headers.get("RSC") === "1") {
     event.respondWith(networkFirst(request));
     return;
   }
 
-  // Bundled assets: cache first
   if (isStaticAsset(url)) {
     event.respondWith(cacheFirst(request));
     return;
@@ -83,7 +88,6 @@ async function networkFirst(request) {
   } catch {
     const cached = await cache.match(request);
     if (cached) return cached;
-    // Soft-nav / deep link offline: fall back to shell
     if (request.mode === "navigate") {
       const home = await cache.match("/");
       if (home) return home;

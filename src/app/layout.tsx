@@ -49,6 +49,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       dir="rtl"
       className={`${cairo.variable} ${plex.variable} h-full antialiased`}
     >
+      <head>
+        {/* Runs early — unregister stale SW (old next/offline cache) then reload once. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{if(!('serviceWorker'in navigator))return;var K='__wsa_sw_cleared_v2';if(sessionStorage.getItem(K))return;var had=!!navigator.serviceWorker.controller;Promise.all([navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister()}))}),window.caches?caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}):Promise.resolve()]).then(function(){sessionStorage.setItem(K,'1');if(had)location.reload();});}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body className="min-h-full">
         <ServiceWorkerRegister />
         <OfflineBanner />

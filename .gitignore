@@ -42,6 +42,3 @@ next-env.d.ts
 
 # local / agent
 .cursor/
-
-# server-side (push client first)
-/houdini-worker/

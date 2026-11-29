@@ -1,3 +1,4 @@
+import type { KitchenLayout } from "./cabinet/types";
 import type { DebitageSheet } from "./debitage";
 import type { KitchenParams } from "./kitchen";
 
@@ -39,18 +40,19 @@ export interface ClientOrder {
   invoiceNumber: string;
   createdAt: string;
   updatedAt: string;
-  /** Houdini / design generator params (cuisine + systems). */
+  /** Design params (room / system). */
   kitchenConfig?: KitchenParams;
-  /** Served GLB URL e.g. /api/kitchen/assets/<jobId>.glb */
+  /** Canonical cabinet layout (templates + pose). */
+  kitchenLayout?: KitchenLayout;
+  /** Optional legacy 3D preview URL (unused without worker). */
   kitchenPreviewUrl?: string;
   kitchenJobId?: string;
-  /** Fiche de débit JSON URL or inline payload. */
   kitchenDebitageUrl?: string;
+  /** Fiche de débit (client-side rules). */
   kitchenDebitage?: DebitageSheet;
-  /** Structural guide PNG for ControlNet / AI conditioning. */
   kitchenGuideUrl?: string;
-  /** Free AI render (or placeholder) PNG URL. */
   kitchenRenderUrl?: string;
+  linkedQuoteIds?: string[];
 }
 
 export interface AppData {
