@@ -64,7 +64,7 @@ export const PRODUCTS: CatalogProduct[] = [
   {
     key: "veranda",
     kind: "veranda",
-    nameAr: "فيранда",
+    nameAr: "فيراندا",
     usesGlass: true,
     usesPanel: false,
     usesVolet: false,

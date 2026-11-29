@@ -17,17 +17,18 @@ export async function POST(request: Request) {
   try {
     getAuthConfig();
   } catch {
-    return NextResponse.redirect(new URL("/login?error=config", request.url));
+    // 303 so the browser follows with GET (default 307 would keep POST).
+    return NextResponse.redirect(new URL("/login?error=config", request.url), 303);
   }
 
   const ok = await verifyAdminCredentials(email, password);
   if (!ok) {
-    return NextResponse.redirect(new URL("/login?error=credentials", request.url));
+    return NextResponse.redirect(new URL("/login?error=credentials", request.url), 303);
   }
 
   const token = await createSessionToken(email);
   const destination = nextPath.startsWith("/") ? nextPath : "/";
-  const response = NextResponse.redirect(new URL(destination, request.url));
+  const response = NextResponse.redirect(new URL(destination, request.url), 303);
   response.cookies.set(sessionCookieName(), token, {
     httpOnly: true,
     sameSite: "lax",

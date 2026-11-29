@@ -88,9 +88,12 @@ export function WorkersDashboard() {
     }
   }, []);
 
+  // Pointage has its own API — don't block that tab on the heavy dashboard fetch.
   useEffect(() => {
+    if (view === "pointage") return;
+    if (stats) return;
     void load();
-  }, [load]);
+  }, [view, stats, load]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -160,7 +163,7 @@ export function WorkersDashboard() {
     }
   }
 
-  if (loading && !stats) return <p className="muted">جاري التحميل…</p>;
+  const adminBooting = view === "admin" && loading && !stats;
 
   return (
     <div className="page page--workers-admin">
@@ -248,6 +251,8 @@ export function WorkersDashboard() {
 
       {view === "pointage" ? (
         <PointageBoard />
+      ) : adminBooting ? (
+        <p className="muted">جاري التحميل…</p>
       ) : (
         <>
           {bulkOpen && (

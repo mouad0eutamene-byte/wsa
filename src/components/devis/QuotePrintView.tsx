@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { formatDA, formatDate, todayISO } from "@/lib/format";
-import { getQuote } from "@/lib/devis/repository";
+import { formatLength, formatSize } from "@/lib/devis/calculations";
+import { getPriceSettings, getQuote } from "@/lib/devis/repository";
 import { getPlatformCompany } from "@/lib/platform/repository";
 import { setCompany } from "@/lib/platform/company";
 import { BrandLogo } from "@/components/BrandLogo";
@@ -15,8 +16,13 @@ function drawingVariant(productKey: string): "simple" | "sliding" | "door" | "ve
 }
 
 export async function QuotePrintView({ id }: { id: string }) {
-  const [quote, company] = await Promise.all([getQuote(id), getPlatformCompany()]);
+  const [quote, company, prices] = await Promise.all([
+    getQuote(id),
+    getPlatformCompany(),
+    getPriceSettings(),
+  ]);
   setCompany(company);
+  const dimUnit = prices?.dimensionUnit === "cm" ? "cm" : "m";
 
   if (!quote) {
     return (
@@ -102,7 +108,7 @@ export async function QuotePrintView({ id }: { id: string }) {
                     <strong>{line.description}</strong>
                     {line.widthM && line.heightM ? (
                       <div style={{ fontSize: "0.85rem", color: "var(--ink-soft)" }}>
-                        {line.widthM} × {line.heightM} م
+                        {formatSize(line.widthM, line.heightM, dimUnit)}
                         {line.quantity > 1 ? ` · ×${line.quantity}` : ""}
                       </div>
                     ) : null}
@@ -120,13 +126,15 @@ export async function QuotePrintView({ id }: { id: string }) {
                     {line.lineKind === "kitchen" ? (
                       <>
                         <div>
-                          سفلي {Number(b.bottomM ?? 0)} م.ط · {formatDA(Number(b.bottomTotal ?? 0))}
+                          سفلي {formatLength(Number(b.bottomM ?? 0), dimUnit)} ·{" "}
+                          {formatDA(Number(b.bottomTotal ?? 0))}
                         </div>
                         <div>
-                          علوي {Number(b.topM ?? 0)} م.ط · {formatDA(Number(b.topTotal ?? 0))}
+                          علوي {formatLength(Number(b.topM ?? 0), dimUnit)} ·{" "}
+                          {formatDA(Number(b.topTotal ?? 0))}
                         </div>
                         <div>
-                          دبلور {Number(b.doubleurM ?? 0)} م.ط ·{" "}
+                          دبلور {formatLength(Number(b.doubleurM ?? 0), dimUnit)} ·{" "}
                           {formatDA(Number(b.doubleurTotal ?? 0))}
                         </div>
                       </>

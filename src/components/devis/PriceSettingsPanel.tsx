@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { DevisPriceSettings, GlassCategory } from "@/lib/devis/types";
+import type { DimensionUnit, DevisPriceSettings, GlassCategory } from "@/lib/devis/types";
 
 function num(value: string): number {
   const n = Number(value);
@@ -23,7 +23,18 @@ export function PriceSettingsPanel() {
       setError(String(json.error ?? "تعذر التحميل"));
       return;
     }
-    setPrices(json.prices);
+    const loaded = json.prices as DevisPriceSettings;
+    let stored: DimensionUnit | null = null;
+    try {
+      const v = window.localStorage.getItem("devis.dimensionUnit");
+      stored = v === "cm" || v === "m" ? v : null;
+    } catch {
+      stored = null;
+    }
+    setPrices({
+      ...loaded,
+      dimensionUnit: stored ?? loaded.dimensionUnit ?? "m",
+    });
     setGlass(Array.isArray(json.glass) ? json.glass : []);
     setError("");
   }
@@ -120,11 +131,39 @@ export function PriceSettingsPanel() {
 
       <section className="panel">
         <div className="panel__head">
+          <h2>قاعدة القياس</h2>
+        </div>
+        <p className="muted" style={{ marginTop: 0 }}>
+          اختر وحدة إدخال الأبعاد في صفحة الديفي (الحساب والأسعار تبقى بالمتر).
+        </p>
+        <div className="devis-unit-toggle" role="group" aria-label="وحدة القياس">
+          {(["m", "cm"] as DimensionUnit[]).map((unit) => (
+            <button
+              key={unit}
+              type="button"
+              className={`devis-unit-toggle__btn${prices.dimensionUnit === unit ? " is-active" : ""}`}
+              onClick={() => {
+                try {
+                  window.localStorage.setItem("devis.dimensionUnit", unit);
+                } catch {
+                  /* ignore */
+                }
+                setPrices({ ...prices, dimensionUnit: unit });
+              }}
+            >
+              {unit === "m" ? "متر (م)" : "سنتيمتر (سم)"}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="panel">
+        <div className="panel__head">
           <h2>أسعار عامة</h2>
         </div>
         <div className="form-grid">
           <label className="field">
-            <span>سعر القضيب (دج / م.ط)</span>
+            <span>سعر البار (دج / م.ط)</span>
             <input
               type="number"
               min={0}

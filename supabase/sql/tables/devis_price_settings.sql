@@ -6,6 +6,7 @@ create table if not exists public.devis_price_settings (
   kitchen_bottom_price numeric(12,2) not null default 35000 check (kitchen_bottom_price >= 0),
   kitchen_top_price numeric(12,2) not null default 30000 check (kitchen_top_price >= 0),
   kitchen_doubleur_price numeric(12,2) not null default 15000 check (kitchen_doubleur_price >= 0),
+  dimension_unit text not null default 'm' check (dimension_unit in ('m', 'cm')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

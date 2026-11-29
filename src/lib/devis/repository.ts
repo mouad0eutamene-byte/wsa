@@ -1,5 +1,6 @@
 import { supabaseServer } from "@/lib/supabase/server";
 import type {
+  DimensionUnit,
   DevisPriceSettings,
   GlassCategory,
   Quote,
@@ -15,6 +16,7 @@ type PriceSettingsRow = {
   kitchen_bottom_price: number | string;
   kitchen_top_price: number | string;
   kitchen_doubleur_price: number | string;
+  dimension_unit?: string | null;
 };
 
 type GlassCategoryRow = {
@@ -61,6 +63,10 @@ function must<T>(value: T | null, message: string): T {
   return value;
 }
 
+function mapDimensionUnit(value: string | null | undefined): DimensionUnit {
+  return value === "cm" ? "cm" : "m";
+}
+
 function mapPrices(row: PriceSettingsRow): DevisPriceSettings {
   return {
     id: row.id,
@@ -70,6 +76,7 @@ function mapPrices(row: PriceSettingsRow): DevisPriceSettings {
     kitchenBottomPrice: Number(row.kitchen_bottom_price),
     kitchenTopPrice: Number(row.kitchen_top_price),
     kitchenDoubleurPrice: Number(row.kitchen_doubleur_price),
+    dimensionUnit: mapDimensionUnit(row.dimension_unit),
   };
 }
 
@@ -138,7 +145,7 @@ export async function upsertPriceSettings(
   input: Omit<DevisPriceSettings, "id"> & { id?: string },
 ) {
   const db = supabaseServer();
-  const payload = {
+  const base = {
     id: input.id,
     bar_price: input.barPrice,
     panel_price_per_m2: input.panelPricePerM2,
@@ -148,13 +155,21 @@ export async function upsertPriceSettings(
     kitchen_doubleur_price: input.kitchenDoubleurPrice,
     updated_at: new Date().toISOString(),
   };
-  const { data, error } = await db
-    .from("devis_price_settings")
-    .upsert(payload)
-    .select("*")
-    .single();
+  const withUnit = {
+    ...base,
+    dimension_unit: mapDimensionUnit(input.dimensionUnit),
+  };
+  let { data, error } = await db.from("devis_price_settings").upsert(withUnit).select("*").single();
+  // Before migrate_devis_dimension_unit.sql is applied, retry without the new column.
+  if (error && /dimension_unit/i.test(error.message)) {
+    ({ data, error } = await db.from("devis_price_settings").upsert(base).select("*").single());
+  }
   if (error) throw error;
-  return mapPrices(must(data, "Failed to save price settings"));
+  const mapped = mapPrices(must(data, "Failed to save price settings"));
+  return {
+    ...mapped,
+    dimensionUnit: mapDimensionUnit(input.dimensionUnit ?? mapped.dimensionUnit),
+  };
 }
 
 export async function listGlassCategories() {

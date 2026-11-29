@@ -1,3 +1,5 @@
+import type { DimensionUnit } from "./types";
+
 export type OpeningCalcInput = {
   widthM: number;
   heightM: number;
@@ -8,6 +10,40 @@ export type OpeningCalcInput = {
   /** Glass category or panel price per m² */
   fillPricePerM2: number;
 };
+
+/** Convert a typed length (m or cm) into meters for storage/pricing. */
+export function metersFromInput(value: number, unit: DimensionUnit): number {
+  if (!Number.isFinite(value)) return 0;
+  return unit === "cm" ? value / 100 : value;
+}
+
+/** Convert stored meters into the workshop display/input unit. */
+export function inputFromMeters(meters: number, unit: DimensionUnit): number {
+  if (!Number.isFinite(meters)) return 0;
+  return unit === "cm" ? meters * 100 : meters;
+}
+
+export function unitLabelAr(unit: DimensionUnit): string {
+  return unit === "cm" ? "سم" : "م";
+}
+
+export function unitStep(unit: DimensionUnit): string {
+  return unit === "cm" ? "1" : "0.01";
+}
+
+export function formatLength(meters: number, unit: DimensionUnit): string {
+  const display = inputFromMeters(meters, unit);
+  const rounded = unit === "cm" ? Number(display.toFixed(1)) : Number(display.toFixed(3));
+  return `${rounded} ${unitLabelAr(unit)}`;
+}
+
+export function formatSize(widthM: number, heightM: number, unit: DimensionUnit): string {
+  const w = inputFromMeters(widthM, unit);
+  const h = inputFromMeters(heightM, unit);
+  const rw = unit === "cm" ? Number(w.toFixed(1)) : Number(w.toFixed(3));
+  const rh = unit === "cm" ? Number(h.toFixed(1)) : Number(h.toFixed(3));
+  return `${rw} × ${rh} ${unitLabelAr(unit)}`;
+}
 
 export function calcOpeningLine(input: OpeningCalcInput) {
   const widthBars = input.widthM * input.barsAlongWidth * input.barPrice;
@@ -69,8 +105,8 @@ export function validateOpeningInput(input: {
   quantity: number;
 }): string | null {
   if (!input.description.trim()) return "أدخل وصف القطعة.";
-  if (!(input.widthM > 0)) return "العرض يجب أن يكون أكبر من 0 (بالمتر).";
-  if (!(input.heightM > 0)) return "الارتفاع يجب أن يكون أكبر من 0 (بالمتر).";
+  if (!(input.widthM > 0)) return "العرض يجب أن يكون أكبر من 0.";
+  if (!(input.heightM > 0)) return "الارتفاع يجب أن يكون أكبر من 0.";
   if (!(input.quantity >= 1)) return "الكمية يجب أن تكون 1 على الأقل.";
   return null;
 }

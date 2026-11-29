@@ -4,9 +4,10 @@ insert into public.devis_price_settings (
   volet_price_per_m2,
   kitchen_bottom_price,
   kitchen_top_price,
-  kitchen_doubleur_price
+  kitchen_doubleur_price,
+  dimension_unit
 )
-select 1350, 4600, 4500, 35000, 30000, 15000
+select 1350, 4600, 4500, 35000, 30000, 15000, 'm'
 where not exists (select 1 from public.devis_price_settings);
 
 insert into public.glass_categories (key, name_ar, price_per_m2, sort_order)

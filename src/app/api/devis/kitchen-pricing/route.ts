@@ -43,6 +43,7 @@ export async function PUT(request: Request) {
       kitchenDoubleurPrice: Number(
         body.thirdRowPricePerMl ?? current?.kitchenDoubleurPrice ?? 15000,
       ),
+      dimensionUnit: current?.dimensionUnit ?? "m",
     });
     return NextResponse.json({
       id: saved.id,

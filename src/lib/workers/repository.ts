@@ -1391,19 +1391,9 @@ export async function replaceAssignment(
 
 export async function getWorkerProfile(id: string) {
   const worker = await getWorker(id);
-  let periods = await listSalaryPeriods(id);
-
-  // Keep open months aligned with payroll (absences before period creation,
-  // or before auto-deduction was enabled).
-  if (worker.workerType === "salaried" && periods.length > 0) {
-    const openPeriods = periods.filter((p) => p.status !== "paid");
-    for (const period of openPeriods) {
-      await syncAbsenceDeductionsForPeriod(period);
-    }
-    if (openPeriods.length > 0) {
-      periods = await listSalaryPeriods(id);
-    }
-  }
+  // Absence deductions sync on attendance write + salary-period create —
+  // never on profile GET (that made the worker screen hang for minutes).
+  const periods = await listSalaryPeriods(id);
 
   const [advances, payments, assignments, adjustments] = await Promise.all([
     listAdvances(id),

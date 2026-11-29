@@ -1,5 +1,7 @@
 export type QuoteStatus = "draft" | "sent" | "approved" | "rejected";
 export type QuoteLineKind = "opening" | "kitchen" | "volet" | "manual";
+/** Workshop rule: how dimensions are typed/shown. Stored values stay in meters. */
+export type DimensionUnit = "m" | "cm";
 
 export interface GlassCategory {
   id: string;
@@ -16,6 +18,7 @@ export interface DevisPriceSettings {
   kitchenBottomPrice: number;
   kitchenTopPrice: number;
   kitchenDoubleurPrice: number;
+  dimensionUnit: DimensionUnit;
 }
 
 export interface OpeningBreakdown {

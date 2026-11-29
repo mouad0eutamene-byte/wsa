@@ -11,10 +11,17 @@ import {
   calcKitchenLine,
   calcOpeningLine,
   calcVoletLine,
+  formatLength,
+  formatSize,
+  inputFromMeters,
+  metersFromInput,
+  unitLabelAr,
+  unitStep,
   validateKitchenInput,
   validateOpeningInput,
 } from "@/lib/devis/calculations";
 import type {
+  DimensionUnit,
   DevisPriceSettings,
   GlassCategory,
   Quote,
@@ -82,6 +89,26 @@ function displayText(value: string | undefined | null): string {
   return v;
 }
 
+const DIMENSION_UNIT_KEY = "devis.dimensionUnit";
+
+function readStoredUnit(): DimensionUnit | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const v = window.localStorage.getItem(DIMENSION_UNIT_KEY);
+    return v === "cm" || v === "m" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredUnit(unit: DimensionUnit) {
+  try {
+    window.localStorage.setItem(DIMENSION_UNIT_KEY, unit);
+  } catch {
+    /* ignore */
+  }
+}
+
 export function DevisWorkspace({ quoteId }: { quoteId?: string }) {
   const router = useRouter();
   const { orders, updateOrder } = useApp();
@@ -106,12 +133,46 @@ export function DevisWorkspace({ quoteId }: { quoteId?: string }) {
     discount: 0,
   });
   const [form, setForm] = useState<FormState>(blankForm());
+  const [dimUnit, setDimUnit] = useState<DimensionUnit>(() => readStoredUnit() ?? "m");
 
   const product = productByKey(form.productKey) ?? PRODUCTS[0];
   const selectedGlass = glass.find((g) => g.id === form.glassCategoryId) ?? glass[0];
+  const dimLabel = unitLabelAr(dimUnit);
+  const dimStep = unitStep(dimUnit);
 
   const subtotal = useMemo(() => lines.reduce((sum, line) => sum + line.lineTotal, 0), [lines]);
   const total = Math.max(0, subtotal - quote.discount);
+
+  function displayLen(meters: number): number | "" {
+    if (!(meters > 0)) return "";
+    return Number(inputFromMeters(meters, dimUnit).toFixed(dimUnit === "cm" ? 1 : 3));
+  }
+
+  async function setDimensionUnit(unit: DimensionUnit) {
+    if (dimUnit === unit) return;
+    setDimUnit(unit);
+    writeStoredUnit(unit);
+    if (!prices) return;
+    const next = { ...prices, dimensionUnit: unit };
+    setPrices(next);
+    try {
+      const res = await fetch("/api/devis/price-settings", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(next),
+      });
+      const json = await res.json();
+      if (!res.ok) return;
+      if (json.prices) {
+        setPrices({
+          ...(json.prices as DevisPriceSettings),
+          dimensionUnit: unit,
+        });
+      }
+    } catch {
+      /* keep local preference */
+    }
+  }
 
   const live = useMemo(() => {
     if (!prices) return null;
@@ -174,7 +235,16 @@ export function DevisWorkspace({ quoteId }: { quoteId?: string }) {
       .map((p) => String((p as { error: unknown }).error));
     setLoadError(errors[0] ?? "");
     setQuotes(Array.isArray(quotesJson) ? quotesJson : []);
-    if (priceJson?.prices) setPrices(priceJson.prices as DevisPriceSettings);
+    if (priceJson?.prices) {
+      const loaded = priceJson.prices as DevisPriceSettings;
+      const stored = readStoredUnit();
+      const unit = stored ?? loaded.dimensionUnit ?? "m";
+      setDimUnit(unit);
+      setPrices({
+        ...loaded,
+        dimensionUnit: unit,
+      });
+    }
     const glassList = Array.isArray(priceJson?.glass) ? (priceJson.glass as GlassCategory[]) : [];
     setGlass(glassList);
     setForm((prev) => ({
@@ -236,6 +306,13 @@ export function DevisWorkspace({ quoteId }: { quoteId?: string }) {
     setForm((prev) => ({ ...prev, ...patch }));
     setFormError("");
     markDirty();
+  }
+
+  function patchLength(
+    field: "widthM" | "heightM" | "bottomM" | "topM" | "doubleurM",
+    raw: string,
+  ) {
+    patchForm({ [field]: metersFromInput(num(raw), dimUnit) });
   }
 
   function clearItem() {
@@ -421,7 +498,11 @@ export function DevisWorkspace({ quoteId }: { quoteId?: string }) {
     markDirty();
   }
 
-  async function saveQuote() {
+  async function saveQuote(options?: { goToPrint?: boolean }) {
+    if (lines.length === 0 && options?.goToPrint) {
+      setFormError("أضف قطعة واحدةً على الأقل قبل الطباعة.");
+      return null;
+    }
     setSaving(true);
     try {
       const payload = {
@@ -441,7 +522,7 @@ export function DevisWorkspace({ quoteId }: { quoteId?: string }) {
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         setFormError(String((err as { error?: string }).error ?? "تعذر حفظ الديفي."));
-        return;
+        return null;
       }
       const saved: Quote = await res.json();
       setQuote((prev) => ({
@@ -461,7 +542,12 @@ export function DevisWorkspace({ quoteId }: { quoteId?: string }) {
         }
       }
       await loadMeta();
+      if (options?.goToPrint) {
+        router.push(`/devis/${saved.id}/print`);
+        return saved;
+      }
       if (!quoteId) router.replace(`/devis/${saved.id}`);
+      return saved;
     } finally {
       setSaving(false);
     }
@@ -485,19 +571,32 @@ export function DevisWorkspace({ quoteId }: { quoteId?: string }) {
           <Link href="/devis/settings" className="btn btn--ghost">
             أسعار الورشة
           </Link>
-          <button className="btn btn--ghost" onClick={saveQuote} type="button" disabled={saving}>
+          <button
+            className="btn btn--ghost"
+            onClick={() => void saveQuote()}
+            type="button"
+            disabled={saving}
+          >
             {saving ? "جاري الحفظ…" : "حفظ"}
           </button>
-          {quote.id && (
+          <button
+            className="btn btn--primary"
+            onClick={() => void saveQuote({ goToPrint: true })}
+            type="button"
+            disabled={saving || lines.length === 0}
+          >
+            إنهاء وطباعة
+          </button>
+          {quote.id ? (
             <>
-              <Link href={`/devis/${quote.id}/print`} className="btn btn--primary">
+              <Link href={`/devis/${quote.id}/print`} className="btn btn--ghost">
                 طباعة / PDF
               </Link>
               <button className="btn btn--danger" onClick={deleteCurrentQuote} type="button">
                 حذف
               </button>
             </>
-          )}
+          ) : null}
         </div>
       </header>
 
@@ -630,6 +729,18 @@ export function DevisWorkspace({ quoteId }: { quoteId?: string }) {
             <div className="panel__head">
               <h2>2 — التفاصيل والحساب</h2>
               <div className="page__actions">
+                <div className="devis-unit-toggle" role="group" aria-label="وحدة القياس">
+                  {(["m", "cm"] as DimensionUnit[]).map((unit) => (
+                    <button
+                      key={unit}
+                      type="button"
+                      className={`devis-unit-toggle__btn${dimUnit === unit ? " is-active" : ""}`}
+                      onClick={() => void setDimensionUnit(unit)}
+                    >
+                      {unit === "m" ? "م" : "سم"}
+                    </button>
+                  ))}
+                </div>
                 <button type="button" className="btn btn--sm btn--ghost" onClick={clearItem}>
                   تفريغ القطعة
                 </button>
@@ -648,37 +759,41 @@ export function DevisWorkspace({ quoteId }: { quoteId?: string }) {
               {product.usesKitchen ? (
                 <>
                   <label className="field">
-                    <span>سفلي (م.ط) — {prices ? formatDA(prices.kitchenBottomPrice) : "—"}/م</span>
+                    <span>
+                      سفلي ({dimLabel}) — {prices ? formatDA(prices.kitchenBottomPrice) : "—"}/م
+                    </span>
                     <input
                       type="number"
                       min={0}
-                      step="0.01"
-                      value={form.bottomM || ""}
-                      onChange={(e) => patchForm({ bottomM: num(e.target.value) })}
-                      dir="ltr"
-                    />
-                  </label>
-                  <label className="field">
-                    <span>علوي (م.ط) — {prices ? formatDA(prices.kitchenTopPrice) : "—"}/م</span>
-                    <input
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      value={form.topM || ""}
-                      onChange={(e) => patchForm({ topM: num(e.target.value) })}
+                      step={dimStep}
+                      value={displayLen(form.bottomM)}
+                      onChange={(e) => patchLength("bottomM", e.target.value)}
                       dir="ltr"
                     />
                   </label>
                   <label className="field">
                     <span>
-                      دبلور (م.ط) — {prices ? formatDA(prices.kitchenDoubleurPrice) : "—"}/م
+                      علوي ({dimLabel}) — {prices ? formatDA(prices.kitchenTopPrice) : "—"}/م
                     </span>
                     <input
                       type="number"
                       min={0}
-                      step="0.01"
-                      value={form.doubleurM || ""}
-                      onChange={(e) => patchForm({ doubleurM: num(e.target.value) })}
+                      step={dimStep}
+                      value={displayLen(form.topM)}
+                      onChange={(e) => patchLength("topM", e.target.value)}
+                      dir="ltr"
+                    />
+                  </label>
+                  <label className="field">
+                    <span>
+                      دبلور ({dimLabel}) — {prices ? formatDA(prices.kitchenDoubleurPrice) : "—"}/م
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={dimStep}
+                      value={displayLen(form.doubleurM)}
+                      onChange={(e) => patchLength("doubleurM", e.target.value)}
                       dir="ltr"
                     />
                   </label>
@@ -686,24 +801,24 @@ export function DevisWorkspace({ quoteId }: { quoteId?: string }) {
               ) : (
                 <>
                   <label className="field">
-                    <span>العرض (م)</span>
+                    <span>العرض ({dimLabel})</span>
                     <input
                       type="number"
                       min={0}
-                      step="0.01"
-                      value={form.widthM || ""}
-                      onChange={(e) => patchForm({ widthM: num(e.target.value) })}
+                      step={dimStep}
+                      value={displayLen(form.widthM)}
+                      onChange={(e) => patchLength("widthM", e.target.value)}
                       dir="ltr"
                     />
                   </label>
                   <label className="field">
-                    <span>الارتفاع (م)</span>
+                    <span>الارتفاع ({dimLabel})</span>
                     <input
                       type="number"
                       min={0}
-                      step="0.01"
-                      value={form.heightM || ""}
-                      onChange={(e) => patchForm({ heightM: num(e.target.value) })}
+                      step={dimStep}
+                      value={displayLen(form.heightM)}
+                      onChange={(e) => patchLength("heightM", e.target.value)}
                       dir="ltr"
                     />
                   </label>
@@ -766,7 +881,7 @@ export function DevisWorkspace({ quoteId }: { quoteId?: string }) {
                   )}
                   {product.usesPanel && prices && (
                     <p className="muted" style={{ gridColumn: "1 / -1", margin: 0 }}>
-                      لوح ألمنيوم: {formatDA(prices.panelPricePerM2)}/م² · قضيب:{" "}
+                      لوح ألمنيوم: {formatDA(prices.panelPricePerM2)}/م² · بار:{" "}
                       {formatDA(prices.barPrice)}/م.ط
                     </p>
                   )}
@@ -792,15 +907,15 @@ export function DevisWorkspace({ quoteId }: { quoteId?: string }) {
                 <div className="devis-calc">
                   <div className="devis-calc__row">
                     <span>
-                      قضبان العرض = {form.widthM} × {form.barsAlongWidth} ×{" "}
+                      قضبان العرض = {formatLength(form.widthM, dimUnit)} × {form.barsAlongWidth} ×{" "}
                       {formatDA(prices?.barPrice ?? 0)}
                     </span>
                     <strong className="font-mono">{formatDA(live.widthBars)}</strong>
                   </div>
                   <div className="devis-calc__row">
                     <span>
-                      قضبان الارتفاع = {form.heightM} × {form.barsAlongHeight} ×{" "}
-                      {formatDA(prices?.barPrice ?? 0)}
+                      قضبان الارتفاع = {formatLength(form.heightM, dimUnit)} ×{" "}
+                      {form.barsAlongHeight} × {formatDA(prices?.barPrice ?? 0)}
                     </span>
                     <strong className="font-mono">{formatDA(live.heightBars)}</strong>
                   </div>
@@ -844,7 +959,8 @@ export function DevisWorkspace({ quoteId }: { quoteId?: string }) {
               <div className="devis-calc">
                 <div className="devis-calc__row">
                   <span>
-                    المساحة = {form.widthM} × {form.heightM} = {live.areaM2.toFixed(3)} م²
+                    المساحة = {formatSize(form.widthM, form.heightM, dimUnit)} ={" "}
+                    {live.areaM2.toFixed(3)} م²
                   </span>
                   <strong className="font-mono">{formatDA(live.unitTotal)}</strong>
                 </div>
@@ -891,7 +1007,7 @@ export function DevisWorkspace({ quoteId }: { quoteId?: string }) {
                       <strong>{line.description}</strong>
                       {line.widthM && line.heightM ? (
                         <p className="muted" style={{ margin: "0.15rem 0 0", fontSize: "0.85rem" }}>
-                          {line.widthM} × {line.heightM} م
+                          {formatSize(line.widthM, line.heightM, dimUnit)}
                         </p>
                       ) : null}
                     </div>
@@ -991,7 +1107,7 @@ export function DevisWorkspace({ quoteId }: { quoteId?: string }) {
                           <strong>{line.description}</strong>
                           {line.widthM && line.heightM ? (
                             <div className="muted" style={{ fontSize: "0.8rem" }}>
-                              {line.widthM} × {line.heightM} م
+                              {formatSize(line.widthM, line.heightM, dimUnit)}
                             </div>
                           ) : null}
                           {showDraw ? (
@@ -1007,9 +1123,18 @@ export function DevisWorkspace({ quoteId }: { quoteId?: string }) {
                         <td className="muted" style={{ fontSize: "0.82rem" }}>
                           {line.lineKind === "kitchen" ? (
                             <>
-                              <div>سفلي {Number(b.bottomM ?? 0)} م · {formatDA(Number(b.bottomTotal ?? 0))}</div>
-                              <div>علوي {Number(b.topM ?? 0)} م · {formatDA(Number(b.topTotal ?? 0))}</div>
-                              <div>دبلور {Number(b.doubleurM ?? 0)} م · {formatDA(Number(b.doubleurTotal ?? 0))}</div>
+                              <div>
+                                سفلي {formatLength(Number(b.bottomM ?? 0), dimUnit)} ·{" "}
+                                {formatDA(Number(b.bottomTotal ?? 0))}
+                              </div>
+                              <div>
+                                علوي {formatLength(Number(b.topM ?? 0), dimUnit)} ·{" "}
+                                {formatDA(Number(b.topTotal ?? 0))}
+                              </div>
+                              <div>
+                                دبلور {formatLength(Number(b.doubleurM ?? 0), dimUnit)} ·{" "}
+                                {formatDA(Number(b.doubleurTotal ?? 0))}
+                              </div>
                             </>
                           ) : line.lineKind === "volet" ? (
                             <div>

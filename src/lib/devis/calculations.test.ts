@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calcKitchenLine, calcOpeningLine, calcVoletLine } from "./calculations";
+import {
+  calcKitchenLine,
+  calcOpeningLine,
+  calcVoletLine,
+  formatSize,
+  inputFromMeters,
+  metersFromInput,
+} from "./calculations";
 
 test("window bars + glass", () => {
   const result = calcOpeningLine({
@@ -42,4 +49,12 @@ test("volet area pricing", () => {
   });
   assert.equal(result.areaM2, 3);
   assert.equal(result.lineTotal, 12000);
+});
+
+test("dimension unit cm ↔ m", () => {
+  assert.equal(metersFromInput(120, "cm"), 1.2);
+  assert.equal(metersFromInput(1.2, "m"), 1.2);
+  assert.equal(inputFromMeters(1.2, "cm"), 120);
+  assert.equal(formatSize(1.2, 1.3, "cm"), "120 × 130 سم");
+  assert.equal(formatSize(1.2, 1.3, "m"), "1.2 × 1.3 م");
 });
